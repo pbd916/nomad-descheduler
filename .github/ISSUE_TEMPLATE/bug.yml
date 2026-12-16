@@ -1,0 +1,39 @@
+---
+name: It moved the wrong allocation, or none
+description: A run stopped an allocation it should have left alone, left a group stacked that it should have spread, or failed.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what should have happened
+      description: The nodes, the group, where its allocations ran, and what the run did.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log of the run
+      description: From its first line to "run over". The reason it gives for each group it leaves alone helps most.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `nomad-descheduler -version` prints.
+    validations:
+      required: true
+  - type: input
+    id: nomad
+    attributes:
+      label: Nomad version
+      description: What `nomad version` prints on a server.
+    validations:
+      required: true
+  - type: input
+    id: flags
+    attributes:
+      label: Flags
+      placeholder: "-dry-run=false -max-moves 5"

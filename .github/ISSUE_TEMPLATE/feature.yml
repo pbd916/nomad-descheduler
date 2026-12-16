@@ -1,0 +1,18 @@
+---
+name: A case it should handle
+description: A placement it leaves as it is and should not, or a rule it should have.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: case
+    attributes:
+      label: The case
+      description: The nodes, the job, and where its allocations run.
+    validations:
+      required: true
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What it should do, and why
+    validations:
+      required: true
