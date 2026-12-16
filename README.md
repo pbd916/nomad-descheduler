@@ -59,12 +59,13 @@ It exits with 0 after a run, 1 when a run fails, and 2 on a wrong flag.
 [`deploy/nomad-descheduler.nomad.hcl`](deploy/nomad-descheduler.nomad.hcl) runs it every ten minutes, as a dry run until you change its argument. It reaches Nomad through the Task API socket with its workload identity, so it needs no token. Attach [the policy it needs](deploy/policy.hcl) to the job, then run the job:
 
 ```sh
-nomad acl policy apply -namespace default -job nomad-descheduler \
+nomad namespace apply nomad-descheduler
+nomad acl policy apply -namespace nomad-descheduler -job nomad-descheduler \
   nomad-descheduler deploy/policy.hcl
 nomad job run deploy/nomad-descheduler.nomad.hcl
 ```
 
-The policy reads nodes, jobs and allocations in every namespace, and holds `alloc-lifecycle`, which stopping an allocation needs. The job expects the binary on its clients, at `/usr/local/bin/nomad-descheduler`.
+The policy reads nodes, jobs and allocations in every namespace, and holds `alloc-lifecycle`, which stopping an allocation needs. Nomad gives it to any job named `nomad-descheduler` in the `nomad-descheduler` namespace, so let only the operators submit jobs there. The job expects the binary on its clients, at `/usr/local/bin/nomad-descheduler`.
 
 ## Development
 
@@ -73,7 +74,7 @@ task check                          # gofmt, go vet, staticcheck, unit tests, go
 NOMAD_BIN=/path/to/nomad task e2e   # the end-to-end test
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says what to install, and how a change gets in. The end-to-end test starts a Nomad server and three clients on 127.0.0.1, with ACLs on, and runs the descheduler with the token of [`deploy/policy.hcl`](deploy/policy.hcl). It plays the case of the Nomad issue: three allocations on one node, two nodes join, and two runs spread them, one move each. The workload is the test binary itself, run by the `raw_exec` driver. Nomad clients need root on Linux, so CI and `task e2e` build the test binary and run it with `sudo`.
+[CONTRIBUTING.md](CONTRIBUTING.md) says what to install, and how a change gets in. The end-to-end test starts a Nomad server and three clients on 127.0.0.1, with ACLs on, and runs the descheduler with the token of [`deploy/policy.hcl`](deploy/policy.hcl). It plays the case the tool is for: three allocations on one node, two nodes join, and two runs spread them, one move each. The workload is the test binary itself, run by the `raw_exec` driver. Nomad clients need root on Linux, so CI and `task e2e` build the test binary and run it with `sudo`.
 
 ## License
 
