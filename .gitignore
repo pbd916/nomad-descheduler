@@ -1,0 +1,5 @@
+# What go build and go test -c leave in the tree.
+/nomad-descheduler
+/nomad-descheduler.exe
+*.test
+*.test.exe

@@ -1,0 +1,2 @@
+# LF everywhere, on Windows too: gofmt and the CI runners expect it.
+* text=auto eol=lf
