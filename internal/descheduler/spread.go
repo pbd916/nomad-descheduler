@@ -60,7 +60,7 @@ func stackedGroups(allocs []*api.AllocationListStub) []*group {
 // decide returns the allocation to stop to spread g, or why g stays as it is.
 // It moves one allocation per group and per run: the next run sees where
 // Nomad put it.
-func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.NodeListStub, minAge time.Duration, now time.Time) (*move, string) {
+func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.NodeListStub, minAge time.Duration, now time.Time) (m *move, why string) {
 	var tg *api.TaskGroup
 	if job != nil {
 		for _, t := range job.TaskGroups {
