@@ -1,0 +1,41 @@
+---
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache: a release is built from nothing that an earlier run wrote.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Built outside the checkout: a new file in it would make go build stamp
+      # the version with +dirty.
+      - name: Build
+        run: |
+          dist="$RUNNER_TEMP/dist"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
+              -o "$dist/nomad-descheduler_linux_$arch" ./cmd/nomad-descheduler
+          done
+          cd "$dist" && sha256sum nomad-descheduler_* > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/*
+          --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
