@@ -32,7 +32,8 @@ type Config struct {
 // Cluster is the part of the Nomad API that a run uses.
 type Cluster interface {
 	Nodes(ctx context.Context) ([]*api.NodeListStub, error)
-	// Allocations returns the live allocations of service jobs.
+	// Allocations returns the allocations Nomad wants running, of every job
+	// type.
 	Allocations(ctx context.Context, namespace string) ([]*api.AllocationListStub, error)
 	// Job returns nil when the job no longer exists.
 	Job(ctx context.Context, namespace, id string) (*api.Job, error)

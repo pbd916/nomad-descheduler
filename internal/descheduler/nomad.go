@@ -22,8 +22,9 @@ func (n cluster) Nodes(ctx context.Context) ([]*api.NodeListStub, error) {
 func (n cluster) Allocations(ctx context.Context, namespace string) ([]*api.AllocationListStub, error) {
 	q := query(ctx, namespace)
 	// Filtered by the server: a cluster's history of stopped allocations can
-	// outweigh the live ones by far.
-	q.Filter = `JobType == "service" and DesiredStatus == "run"`
+	// outweigh the live ones by far. The filter reads the full allocation,
+	// not the stub the list returns, so it cannot name JobType.
+	q.Filter = `DesiredStatus == "run"`
 	allocs, _, err := n.c.Allocations().List(q)
 	return allocs, err
 }
