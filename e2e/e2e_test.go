@@ -40,18 +40,11 @@ func TestMain(m *testing.M) {
 // group runs on one node, two nodes join, and runs of the descheduler spread
 // the group, one allocation per run, with the ACL policy in deploy/.
 func TestSpreadsWhenNodesJoin(t *testing.T) {
-	bin := os.Getenv("NOMAD_BIN")
-	if bin == "" {
-		var err error
-		if bin, err = exec.LookPath("nomad"); err != nil {
-			t.Skip("no Nomad: set NOMAD_BIN or put nomad on the PATH")
-		}
-	}
 	workload, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := newCluster(t, bin)
+	c := newCluster(t)
 	c.addClient(t, "a")
 	c.waitReady(t, 1)
 
@@ -96,6 +89,30 @@ func TestSpreadsWhenNodesJoin(t *testing.T) {
 	c.wantRun(t, false, descheduler.Report{})
 }
 
+// TestDeployJobIsValid has Nomad parse and validate the job of deploy/, in
+// the namespace that the README creates for it.
+func TestDeployJobIsValid(t *testing.T) {
+	c := newCluster(t)
+	if _, err := c.admin.Namespaces().Register(&api.Namespace{Name: "nomad-descheduler"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := os.ReadFile(filepath.Join("..", "deploy", "nomad-descheduler.nomad.hcl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := c.admin.Jobs().ParseHCL(string(spec), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := c.admin.Jobs().Validate(job, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Error != "" {
+		t.Fatalf("Nomad rejects the job of deploy/: %s", res.Error)
+	}
+}
+
 type cluster struct {
 	bin, dir string
 	rpc      int
@@ -111,7 +128,14 @@ type agent struct {
 	exited chan struct{}
 }
 
-func newCluster(t *testing.T, bin string) *cluster {
+func newCluster(t *testing.T) *cluster {
+	bin := os.Getenv("NOMAD_BIN")
+	if bin == "" {
+		var err error
+		if bin, err = exec.LookPath("nomad"); err != nil {
+			t.Skip("no Nomad: set NOMAD_BIN or put nomad on the PATH")
+		}
+	}
 	c := &cluster{bin: bin, dir: t.TempDir(), rpc: freePort(t)}
 	t.Cleanup(func() { c.close(t) })
 	http := freePort(t)
