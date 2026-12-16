@@ -24,5 +24,6 @@ Without Task, run the commands of `Taskfile.yml`. `task check` runs the race det
 - **Every group left alone is logged with its reason.** A new rule gets its reason, a case in `TestDecide`, and its line in the README's "How it decides".
 - **Dry-run by default.**
 - **The Nomad API client has no tags.** It is pinned to the commit of a Nomad release, and Dependabot ignores it. Bump it with the Nomad version in `e2e/Dockerfile`: `go get github.com/hashicorp/nomad/api@<release commit>`.
+- **The README's badges are static.** CI fails when the Go badge is not the version in `go.mod`, or when coverage falls below the coverage badge. New code comes with its tests; raise the badge when coverage rises.
 - **YAML files start with `---`.** Actions are pinned to a commit SHA, with the version in a trailing comment.
 - **Comments explain why,** not what.

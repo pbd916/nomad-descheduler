@@ -17,7 +17,7 @@ task check                          # gofmt, go vet, staticcheck, unit tests, go
 NOMAD_BIN=/path/to/nomad task e2e   # when what it moves, or how, changes
 ```
 
-CI runs both on every pull request. On Linux, `task e2e` asks for `sudo`: Nomad clients need root there.
+CI runs both on every pull request. On Linux, `task e2e` asks for `sudo`: Nomad clients need root there. CI also fails when coverage falls below the badge in the README: new code comes with its tests.
 
 A change to what it moves keeps the [rules of the code](AGENTS.md#rules-of-the-code), which hold for people as well as agents. A new reason to leave a group alone gets its log line, a case in `TestDecide`, and its line in the README's "How it decides".
 
