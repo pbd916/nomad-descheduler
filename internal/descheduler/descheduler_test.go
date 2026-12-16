@@ -121,6 +121,22 @@ func TestRunMovesTheMostStackedGroupFirst(t *testing.T) {
 	}
 }
 
+func TestRunLetsNamespacesTakeTurns(t *testing.T) {
+	f := stackedCluster()
+	p1, p2 := alloc("p1", "a", 17), alloc("p2", "a", 18)
+	p1.Namespace, p2.Namespace = "prod", "prod"
+	f.allocs = append(f.allocs, p1, p2)
+	f.jobs["prod/web"] = job(2)
+	// default has web, with two allocations too many, and api, with one; prod
+	// has web, with one. prod's turn comes before api's.
+	if _, _, err := run(t, f, Config{MaxMoves: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.stopped) != 2 || f.stopped[0] != "w3" || f.stopped[1] != "p2" {
+		t.Fatalf("want w3 of default, then p2 of prod, stopped; got %v", f.stopped)
+	}
+}
+
 func TestDryRunStopsNothing(t *testing.T) {
 	f := stackedCluster()
 	r, logs, err := run(t, f, Config{DryRun: true, MaxMoves: 5})
