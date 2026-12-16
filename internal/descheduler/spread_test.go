@@ -10,7 +10,7 @@ import (
 
 var now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 
-// node is a ready, eligible node in the default pool and dc1, with the docker
+// node is a ready, eligible node in the default pool and dc1, with the Docker
 // driver, last changed at Raft index 10.
 func node(id string) *api.NodeListStub {
 	return &api.NodeListStub{

@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and pull requests are welcome. A report of a cluster where nomad-descheduler moved the wrong allocation, or none, helps as much as code: the bug form asks for what it needs, above all the log of the run.
+Issues and pull requests are welcome. A report of a cluster where `nomad-descheduler` moved the wrong allocation, or none, helps as much as code: the bug form asks for what it needs, above all the log of the run.
 
 By taking part, you agree to the [code of conduct](CODE_OF_CONDUCT.md). Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, not in an issue.
 
@@ -33,4 +33,4 @@ A change to what it moves keeps the [rules of the code](AGENTS.md#rules-of-the-c
 1. Move "Unreleased" in `CHANGELOG.md` under the new version, dated, and commit.
 2. Tag that commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
-The [release workflow](.github/workflows/release.yml) builds the Linux binaries for amd64 and arm64, writes their `SHA256SUMS`, and publishes the release. A binary's `-version` prints its tag.
+The [release workflow](.github/workflows/release.yml) builds the Linux binaries for AMD64 and ARM64, writes their `SHA256SUMS`, and publishes the release. A binary's `-version` prints its tag.

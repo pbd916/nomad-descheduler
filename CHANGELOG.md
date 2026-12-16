@@ -6,7 +6,7 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ### Added
 
-- Spreads the allocations of a service group that share a node when another node could run one: it stops one allocation per group and run, and lets Nomad place it again. Dry-run by default.
+- Spreads the allocations of a service group that share a node when another node could run one: it stops one allocation per group and run, and lets Nomad place it again. It runs as a dry run by default.
 - A periodic job, and the ACL policy, that run it on Nomad with its workload identity.
 - `-version`, which prints the version the binary was built from.
-- Linux binaries for amd64 and arm64, with their checksums, on each release.
+- Linux binaries for AMD64 and ARM64, with their checksums, on each release.

@@ -49,7 +49,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if *printVersion {
-		// go build stamps the git tag of the commit into the binary, or a
+		// go build stamps the Git tag of the commit into the binary, or a
 		// pseudo-version when the commit has none.
 		if info, ok := debug.ReadBuildInfo(); ok {
 			fmt.Fprintln(stdout, info.Main.Version)

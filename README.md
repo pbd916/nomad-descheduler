@@ -7,7 +7,7 @@
 
 Nomad places an allocation once. When a node fails, Nomad moves its allocations to the nodes that are left. When the node comes back, or a new one joins, nothing moves them out again. A service that ran one instance per node on three nodes can keep two of its instances on one node for as long as they run, and lose both if that node fails. This is [hashicorp/nomad#1635](https://github.com/hashicorp/nomad/issues/1635), open since 2016.
 
-nomad-descheduler finds the service groups that run more than one allocation on a node while another node could take one. It stops one allocation per group and lets Nomad's scheduler place it again. It runs once and exits; a periodic job runs it again. By default it only logs what it would do.
+`nomad-descheduler` finds the service groups that run more than one allocation on a node while another node could take one. It stops one allocation per group and lets Nomad's scheduler place it again. It runs once and exits; a periodic job runs it again. By default it only logs what it would do.
 
 ## How it decides
 
@@ -33,7 +33,7 @@ It keeps no state between runs, marks no node ineligible, and changes no job.
 
 ## Running it
 
-Take a Linux binary, amd64 or arm64, from a [release](https://github.com/pbd916/nomad-descheduler/releases), and check it against the release's `SHA256SUMS`. Or build it from a clone, with Go 1.27.5 or later:
+Take a Linux binary, AMD64 or ARM64, from a [release](https://github.com/pbd916/nomad-descheduler/releases), and check it against the release's `SHA256SUMS`. Or build it from a clone, with Go 1.27.5 or later:
 
 ```sh
 go build ./cmd/nomad-descheduler
@@ -54,7 +54,7 @@ It reaches Nomad as the `nomad` CLI does, through `NOMAD_ADDR`, `NOMAD_TOKEN`, `
 
 ## Running it on Nomad
 
-[`deploy/nomad-descheduler.nomad.hcl`](deploy/nomad-descheduler.nomad.hcl) runs it every ten minutes, in dry-run until you change its argument. It reaches Nomad through the task API socket with its workload identity, so it needs no token. Attach [the policy it needs](deploy/policy.hcl) to the job, then run the job:
+[`deploy/nomad-descheduler.nomad.hcl`](deploy/nomad-descheduler.nomad.hcl) runs it every ten minutes, as a dry run until you change its argument. It reaches Nomad through the Task API socket with its workload identity, so it needs no token. Attach [the policy it needs](deploy/policy.hcl) to the job, then run the job:
 
 ```sh
 nomad acl policy apply -namespace default -job nomad-descheduler \

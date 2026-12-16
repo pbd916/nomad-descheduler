@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-nomad-descheduler spreads the allocations of a Nomad service group that share a node when other nodes could run them. Read "How it decides" in the [README](README.md) before changing what it moves.
+`nomad-descheduler` spreads the allocations of a Nomad service group that share a node when other nodes could run them. Read "How it decides" in the [README](README.md) before changing what it moves.
 
 ## Commits
 

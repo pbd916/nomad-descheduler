@@ -1,5 +1,5 @@
 # Runs nomad-descheduler every ten minutes. It reaches Nomad through the
-# task API socket, with its workload identity, so it needs no token. Attach
+# Task API socket, with its workload identity, so it needs no token. Attach
 # the policy to the job once:
 #
 #   nomad acl policy apply -namespace default -job nomad-descheduler \

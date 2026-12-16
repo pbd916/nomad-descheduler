@@ -10,4 +10,4 @@ The latest release. A fix ships in a new release.
 
 ## What it is trusted with
 
-nomad-descheduler runs with a token that reads the nodes, jobs and allocations of every namespace, and can stop any allocation: [`deploy/policy.hcl`](deploy/policy.hcl). In scope: a way to make it stop an allocation that its rules leave alone, to act beyond that policy, or to expose its token. Out of scope: what anyone who holds that token can do anyway.
+`nomad-descheduler` runs with a token that reads the nodes, jobs and allocations of every namespace, and can stop any allocation: [`deploy/policy.hcl`](deploy/policy.hcl). In scope: a way to make it stop an allocation that its rules leave alone, to act beyond that policy, or to expose its token. Out of scope: what anyone who holds that token can do anyway.
