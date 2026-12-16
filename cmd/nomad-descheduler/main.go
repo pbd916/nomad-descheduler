@@ -1,0 +1,62 @@
+// Command nomad-descheduler spreads the allocations of Nomad service groups
+// that share a node when other nodes could run them. It runs once and exits,
+// for a periodic job to run it again. Without -dry-run=false it only logs what
+// it would do.
+//
+// It reaches Nomad as the nomad CLI does, through NOMAD_ADDR, NOMAD_TOKEN,
+// NOMAD_REGION and the NOMAD_CACERT family.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/hashicorp/nomad/api"
+
+	"github.com/pbd916/nomad-descheduler/internal/descheduler"
+)
+
+func main() {
+	os.Exit(run())
+}
+
+func run() int {
+	var cfg descheduler.Config
+	flag.BoolVar(&cfg.DryRun, "dry-run", true, "log the moves without stopping anything")
+	flag.IntVar(&cfg.MaxMoves, "max-moves", 5, "most allocations to stop in one run")
+	flag.DurationVar(&cfg.MinAge, "min-age", 15*time.Minute, "leave a group alone until all its allocations are this old")
+	flag.DurationVar(&cfg.Timeout, "timeout", 5*time.Minute, "how long a replacement may take to run")
+	// Not NOMAD_NAMESPACE: Nomad sets it in every task, to the job's own.
+	flag.StringVar(&cfg.Namespace, "namespace", "*", "namespace to look in, or * for all of them")
+	flag.Parse()
+
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if flag.NArg() > 0 || cfg.MaxMoves < 0 || cfg.MinAge < 0 || cfg.Timeout <= 0 {
+		fmt.Fprintln(os.Stderr, "usage: nomad-descheduler [flags]; -max-moves and -min-age take no negative value, -timeout must be positive")
+		flag.PrintDefaults()
+		return 2
+	}
+	client, err := api.NewClient(api.DefaultConfig())
+	if err != nil {
+		log.Error("cannot configure the Nomad client", "err", err)
+		return 1
+	}
+
+	// Nomad stops a task with SIGINT or SIGTERM. The run then ends without
+	// waiting: Nomad still places the replacement of what it stopped.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	r, err := descheduler.Run(ctx, descheduler.NewCluster(client), cfg, log)
+	log.Info("run over", "stacked", r.Stacked, "planned", r.Planned, "moved", r.Moved, "dry_run", cfg.DryRun)
+	if err != nil {
+		log.Error("run failed", "err", err)
+		return 1
+	}
+	return 0
+}

@@ -1,0 +1,244 @@
+package descheduler
+
+import (
+	"cmp"
+	"fmt"
+	"path"
+	"slices"
+	"time"
+
+	"github.com/hashicorp/nomad/api"
+)
+
+// MetaSkip is the job or group meta key that keeps a group out of every run
+// when its value is "true".
+const MetaSkip = "nomad-descheduler.skip"
+
+// Move is an allocation that a run stops so that Nomad places it again,
+// away from the node it shares with others of its group.
+type Move struct {
+	Group  string
+	Alloc  *api.AllocationListStub
+	Reason string
+	excess int // allocations on its node beyond an even spread
+}
+
+// group is the live allocations of one task group of one job.
+type group struct {
+	Namespace, Job, Name string
+	allocs               []*api.AllocationListStub
+}
+
+func (g *group) String() string { return g.Namespace + "/" + g.Job + "/" + g.Name }
+
+// stackedGroups returns the groups of service jobs that run more than one
+// allocation on some node, sorted by name.
+func stackedGroups(allocs []*api.AllocationListStub) []*group {
+	byKey := map[[3]string]*group{}
+	for _, a := range allocs {
+		if a.JobType != api.JobTypeService || a.DesiredStatus != api.AllocDesiredStatusRun {
+			continue
+		}
+		k := [3]string{a.Namespace, a.JobID, a.TaskGroup}
+		g := byKey[k]
+		if g == nil {
+			g = &group{Namespace: a.Namespace, Job: a.JobID, Name: a.TaskGroup}
+			byKey[k] = g
+		}
+		g.allocs = append(g.allocs, a)
+	}
+	var out []*group
+	for _, g := range byKey {
+		if _, n := mostStacked(perNode(g.allocs)); n > 1 {
+			out = append(out, g)
+		}
+	}
+	slices.SortFunc(out, func(a, b *group) int { return cmp.Compare(a.String(), b.String()) })
+	return out
+}
+
+// decide returns the allocation to stop to spread g, or why g stays as it is.
+// It moves one allocation per group and per run: the next run sees where
+// Nomad put it.
+func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.NodeListStub, minAge time.Duration, now time.Time) (*Move, string) {
+	var tg *api.TaskGroup
+	if job != nil {
+		for _, t := range job.TaskGroups {
+			if t.Name != nil && *t.Name == g.Name {
+				tg = t
+			}
+		}
+	}
+	switch {
+	case tg == nil:
+		return nil, "the job or the group no longer exists"
+	case job.Stop != nil && *job.Stop:
+		return nil, "the job is stopped"
+	case job.Meta[MetaSkip] == "true" || tg.Meta[MetaSkip] == "true":
+		return nil, "meta " + MetaSkip + " is true"
+	case len(tg.Volumes) > 0:
+		return nil, "the group mounts volumes, which tie its allocations to their nodes"
+	case dep != nil && !settled(dep.Status):
+		return nil, "deployment " + short(dep.ID) + " is " + dep.Status
+	case tg.Count != nil && len(g.allocs) != *tg.Count:
+		return nil, fmt.Sprintf("%d of %d allocations are live", len(g.allocs), *tg.Count)
+	}
+	for _, a := range g.allocs {
+		switch {
+		case a.ClientStatus != api.AllocClientStatusRunning:
+			return nil, "allocation " + short(a.ID) + " is " + a.ClientStatus
+		case a.DeploymentStatus != nil && a.DeploymentStatus.Healthy != nil && !*a.DeploymentStatus.Healthy:
+			return nil, "allocation " + short(a.ID) + " is unhealthy"
+		case now.Sub(time.Unix(0, a.CreateTime)) < minAge:
+			return nil, "allocation " + short(a.ID) + " is younger than " + minAge.String()
+		}
+	}
+
+	counts := perNode(g.allocs)
+	usable := len(counts)
+	for id, n := range nodes {
+		if counts[id] == 0 && fits(n, job, tg) {
+			usable++
+		}
+	}
+	even := (len(g.allocs) + usable - 1) / usable
+	from, most := mostStacked(counts)
+	if most <= even {
+		return nil, fmt.Sprintf("spread evenly: at most %d per node on %s", even, count(usable, "node"))
+	}
+	src := nodes[from]
+	if src == nil || !open(src) {
+		return nil, "node " + nodeName(src, from) + " is ineligible or draining, which is its operator's business"
+	}
+	// Nomad already spreads a group's allocations when it places them. If it
+	// stacked the newest one, it had no better node then; stopping it again
+	// helps only if a node that could take it has changed since.
+	newest := newestOf(g.allocs)
+	if counts[newest.NodeID] > 1 && !changedSince(nodes, job, tg, newest.CreateIndex) {
+		return nil, "Nomad stacked the newest allocation itself, and no node has changed since"
+	}
+	var onSrc []*api.AllocationListStub
+	for _, a := range g.allocs {
+		if a.NodeID == from {
+			onSrc = append(onSrc, a)
+		}
+	}
+	return &Move{
+		Group:  g.String(),
+		Alloc:  newestOf(onSrc),
+		Reason: fmt.Sprintf("%d of %d allocations on one node, where %s can run them", most, len(g.allocs), count(usable, "node")),
+		excess: most - even,
+	}, ""
+}
+
+// fits reports whether Nomad could place tg on n, as far as the node list
+// tells. Constraints, affinities and free resources are the scheduler's call.
+func fits(n *api.NodeListStub, job *api.Job, tg *api.TaskGroup) bool {
+	if !open(n) {
+		return false
+	}
+	pool := api.NodePoolDefault
+	if job.NodePool != nil && *job.NodePool != "" {
+		pool = *job.NodePool
+	}
+	if pool != api.NodePoolAll && n.NodePool != pool {
+		return false
+	}
+	if !inDatacenters(job.Datacenters, n.Datacenter) {
+		return false
+	}
+	for _, t := range tg.Tasks {
+		if d := n.Drivers[t.Driver]; d == nil || !d.Detected || !d.Healthy {
+			return false
+		}
+	}
+	return true
+}
+
+// inDatacenters matches dc against a job's datacenters, which may be globs.
+func inDatacenters(patterns []string, dc string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	for _, p := range patterns {
+		if ok, _ := path.Match(p, dc); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// open reports whether n takes new allocations.
+func open(n *api.NodeListStub) bool {
+	return n.Status == api.NodeStatusReady && n.SchedulingEligibility == api.NodeSchedulingEligible && !n.Drain
+}
+
+// changedSince reports whether a node that could take tg has changed after
+// the Raft index: registered, come back, or turned eligible.
+func changedSince(nodes map[string]*api.NodeListStub, job *api.Job, tg *api.TaskGroup, index uint64) bool {
+	for _, n := range nodes {
+		if n.ModifyIndex > index && fits(n, job, tg) {
+			return true
+		}
+	}
+	return false
+}
+
+// settled reports whether a deployment in this status is over.
+func settled(status string) bool {
+	switch status {
+	case api.DeploymentStatusSuccessful, api.DeploymentStatusFailed, api.DeploymentStatusCancelled:
+		return true
+	}
+	return false
+}
+
+func perNode(allocs []*api.AllocationListStub) map[string]int {
+	counts := map[string]int{}
+	for _, a := range allocs {
+		counts[a.NodeID]++
+	}
+	return counts
+}
+
+// mostStacked returns the node with the most allocations, the lowest ID on a
+// tie, so that two runs on the same state choose the same node.
+func mostStacked(counts map[string]int) (string, int) {
+	var id string
+	most := 0
+	for n, c := range counts {
+		if c > most || c == most && n < id {
+			id, most = n, c
+		}
+	}
+	return id, most
+}
+
+func newestOf(allocs []*api.AllocationListStub) *api.AllocationListStub {
+	return slices.MaxFunc(allocs, func(a, b *api.AllocationListStub) int {
+		return cmp.Compare(a.CreateIndex, b.CreateIndex)
+	})
+}
+
+func nodeName(n *api.NodeListStub, id string) string {
+	if n == nil {
+		return short(id)
+	}
+	return n.Name
+}
+
+// short is the prefix of an ID that Nomad's CLI prints.
+func short(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
+// count writes n things in English: 1 node, 2 nodes.
+func count(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", n, thing)
+}
