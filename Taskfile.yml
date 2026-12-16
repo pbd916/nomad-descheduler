@@ -1,0 +1,40 @@
+---
+# https://taskfile.dev. The check job in .github/workflows/ci.yml runs the
+# commands of `check` as steps of its own: change both together.
+version: "3"
+
+vars:
+  # The race detector needs cgo, which few Windows machines have set up.
+  RACE: '{{if ne OS "windows"}}-race{{end}}'
+
+tasks:
+  default:
+    cmds:
+      - task: check
+
+  check:
+    desc: Run gofmt, go vet, staticcheck, the unit tests and govulncheck
+    cmds:
+      - test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - go vet -tags e2e ./...
+      - go tool staticcheck -tags e2e ./...
+      - go test {{.RACE}} ./...
+      - go tool govulncheck ./...
+
+  e2e:
+    desc: Run the end-to-end test against the Nomad binary in NOMAD_BIN
+    requires:
+      vars: [NOMAD_BIN]
+    cmds:
+      # Nomad clients need root on Linux. The test binary is built as you, so
+      # that the Go caches stay yours, and only the binary runs with sudo.
+      - go test -c -tags e2e -o e2e.test{{exeExt}} ./e2e
+      - cmd: cd e2e && ../e2e.test{{exeExt}} -test.v -test.timeout 10m
+        platforms: [windows, darwin]
+      - cmd: cd e2e && sudo --preserve-env=NOMAD_BIN ../e2e.test -test.v -test.timeout 10m
+        platforms: [linux]
+
+  build:
+    desc: Build the binary
+    cmds:
+      - go build -o nomad-descheduler{{exeExt}} ./cmd/nomad-descheduler
