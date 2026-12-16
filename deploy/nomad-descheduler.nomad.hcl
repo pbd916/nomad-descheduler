@@ -1,14 +1,18 @@
 # Runs nomad-descheduler every ten minutes. It reaches Nomad through the
-# Task API socket, with its workload identity, so it needs no token. Attach
-# the policy to the job once:
+# Task API socket, with its workload identity, so it needs no token. Create
+# its namespace and attach the policy to the job once:
 #
-#   nomad acl policy apply -namespace default -job nomad-descheduler \
+#   nomad namespace apply nomad-descheduler
+#   nomad acl policy apply -namespace nomad-descheduler -job nomad-descheduler \
 #     nomad-descheduler deploy/policy.hcl
 #
 # The binary is expected on the clients, at /usr/local/bin/nomad-descheduler:
 # build it, or take it from a release.
 job "nomad-descheduler" {
-  type = "batch"
+  # Nomad gives the policy to any job of this name in this namespace, so only
+  # the operators may submit jobs here.
+  namespace = "nomad-descheduler"
+  type      = "batch"
 
   periodic {
     crons            = ["*/10 * * * *"]
