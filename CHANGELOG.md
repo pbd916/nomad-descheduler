@@ -4,6 +4,8 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-16
+
 ### Fixed
 
 - Leaves alone the groups with a sticky ephemeral disk: Nomad places their replacement back on the same node, so a move only restarted them.
@@ -17,5 +19,6 @@ The changes an operator would notice, release by release. The format follows [Ke
 - `-version`, which prints the version the binary was built from.
 - Linux binaries for AMD64 and ARM64, with their checksums, on each release.
 
-[Unreleased]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/pbd916/nomad-descheduler/releases/tag/v0.0.1
