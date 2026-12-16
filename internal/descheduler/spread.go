@@ -21,6 +21,7 @@ type Move struct {
 	Alloc  *api.AllocationListStub
 	Reason string
 	excess int // allocations on its node beyond an even spread
+	turn   int // moves of its namespace before it in the run
 }
 
 // group is the live allocations of one task group of one job.

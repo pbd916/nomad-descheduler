@@ -92,8 +92,15 @@ func Run(ctx context.Context, c Cluster, cfg Config, log *slog.Logger) (Report, 
 		moves = append(moves, m)
 	}
 	r.Planned = len(moves)
-	// The most stacked groups first, while the budget lasts.
+	// The most stacked groups first, while the budget lasts, with the
+	// namespaces taking turns: the jobs of one cannot take every move of a run.
 	slices.SortStableFunc(moves, func(a, b *Move) int { return cmp.Compare(b.excess, a.excess) })
+	turns := map[string]int{}
+	for _, m := range moves {
+		m.turn = turns[m.Alloc.Namespace]
+		turns[m.Alloc.Namespace]++
+	}
+	slices.SortStableFunc(moves, func(a, b *Move) int { return cmp.Compare(a.turn, b.turn) })
 
 	for i, m := range moves {
 		attrs := []any{"group", m.Group, "alloc", short(m.Alloc.ID), "node", m.Alloc.NodeName, "reason", m.Reason}
