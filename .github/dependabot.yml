@@ -1,12 +1,14 @@
 ---
-# The Nomad API client is pinned to a commit of a Nomad release and has no
-# tags of its own, so Dependabot does not follow it: see AGENTS.md.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The Nomad API client has no tags of its own, and Dependabot takes
+      # Nomad's for them. It is bumped by hand: see AGENTS.md.
+      - dependency-name: github.com/hashicorp/nomad/api
   - package-ecosystem: github-actions
     directory: /
     schedule:
