@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -34,7 +35,17 @@ func run() int {
 	flag.DurationVar(&cfg.Timeout, "timeout", 5*time.Minute, "how long a replacement may take to run")
 	// Not NOMAD_NAMESPACE: Nomad sets it in every task, to the job's own.
 	flag.StringVar(&cfg.Namespace, "namespace", "*", "namespace to look in, or * for all of them")
+	printVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+
+	if *printVersion {
+		// go build stamps the git tag of the commit into the binary, or a
+		// pseudo-version when the commit has none.
+		if info, ok := debug.ReadBuildInfo(); ok {
+			fmt.Println(info.Main.Version)
+		}
+		return 0
+	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if flag.NArg() > 0 || cfg.MaxMoves < 0 || cfg.MinAge < 0 || cfg.Timeout <= 0 {
