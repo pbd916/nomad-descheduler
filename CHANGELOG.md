@@ -4,6 +4,10 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ## [Unreleased]
 
+### Fixed
+
+- Leaves alone the groups with a sticky ephemeral disk: Nomad places their replacement back on the same node, so a move only restarted them.
+
 ## [0.0.1] - 2026-12-16
 
 ### Added

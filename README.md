@@ -14,7 +14,7 @@ Nomad places an allocation once. When a node fails, Nomad moves its allocations 
 A run lists the nodes and the live allocations of service jobs. For each task group that runs more than one allocation on a node, it reads the job and its latest deployment, and leaves the group alone when:
 
 - the job is stopped or gone, or `nomad-descheduler.skip = "true"` is in the meta of the job or of the group;
-- the group mounts volumes, host or CSI, which tie its allocations to their nodes;
+- the group mounts volumes, host or CSI, or has a sticky ephemeral disk, which tie its allocations to their nodes;
 - a deployment of the job is under way;
 - the group runs fewer or more allocations than its count, or one of them is not running, is unhealthy, or is younger than `-min-age`;
 - the group is already as even as the nodes allow: 4 allocations on 3 nodes leave 2 on one of them;
