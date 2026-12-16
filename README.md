@@ -1,5 +1,7 @@
 # nomad-descheduler
 
+[![CI](https://github.com/pbd916/nomad-descheduler/actions/workflows/ci.yml/badge.svg)](https://github.com/pbd916/nomad-descheduler/actions/workflows/ci.yml)
+
 Nomad places an allocation once. When a node fails, Nomad moves its allocations to the nodes that are left. When the node comes back, or a new one joins, nothing moves them out again. A service that ran one instance per node on three nodes can keep two of its instances on one node for as long as they run, and lose both if that node fails. This is [hashicorp/nomad#1635](https://github.com/hashicorp/nomad/issues/1635), open since 2016.
 
 nomad-descheduler finds the service groups that run more than one allocation on a node while another node could take one. It stops one allocation per group and lets Nomad's scheduler place it again. It runs once and exits; a periodic job runs it again. By default it only logs what it would do.
