@@ -1,0 +1,57 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+      - run: go vet -tags e2e ./...
+      - run: go tool staticcheck -tags e2e ./...
+      - run: go test -race ./...
+      - run: go tool govulncheck ./...
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install Nomad
+        run: |
+          version=$(sed -n 's|^FROM hashicorp/nomad:\([^@]*\)@.*|\1|p' e2e/Dockerfile)
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://releases.hashicorp.com/nomad/${version}/nomad_${version}_linux_amd64.zip"
+          curl -fsSLO "https://releases.hashicorp.com/nomad/${version}/nomad_${version}_SHA256SUMS"
+          grep " nomad_${version}_linux_amd64.zip$" "nomad_${version}_SHA256SUMS" | sha256sum -c -
+          unzip -q "nomad_${version}_linux_amd64.zip" nomad
+      # Nomad clients need root on Linux. The test binary is built as the
+      # runner's user, so that the Go caches stay its own.
+      - run: go test -c -tags e2e -o e2e.test ./e2e
+      - name: End-to-end test
+        working-directory: e2e
+        env:
+          NOMAD_BIN: ${{ runner.temp }}/nomad
+        run: sudo --preserve-env=NOMAD_BIN ../e2e.test -test.v -test.timeout 10m
