@@ -14,23 +14,23 @@ import (
 // when its value is "true".
 const MetaSkip = "nomad-descheduler.skip"
 
-// Move is an allocation that a run stops so that Nomad places it again,
+// move is an allocation that a run stops so that Nomad places it again,
 // away from the node it shares with others of its group.
-type Move struct {
-	Group  string
-	Alloc  *api.AllocationListStub
-	Reason string
+type move struct {
+	group  string
+	alloc  *api.AllocationListStub
+	reason string
 	excess int // allocations on its node beyond an even spread
 	turn   int // moves of its namespace before it in the run
 }
 
 // group is the live allocations of one task group of one job.
 type group struct {
-	Namespace, Job, Name string
+	namespace, job, name string
 	allocs               []*api.AllocationListStub
 }
 
-func (g *group) String() string { return g.Namespace + "/" + g.Job + "/" + g.Name }
+func (g *group) String() string { return g.namespace + "/" + g.job + "/" + g.name }
 
 // stackedGroups returns the groups of service jobs that run more than one
 // allocation on some node, sorted by name.
@@ -43,7 +43,7 @@ func stackedGroups(allocs []*api.AllocationListStub) []*group {
 		k := [3]string{a.Namespace, a.JobID, a.TaskGroup}
 		g := byKey[k]
 		if g == nil {
-			g = &group{Namespace: a.Namespace, Job: a.JobID, Name: a.TaskGroup}
+			g = &group{namespace: a.Namespace, job: a.JobID, name: a.TaskGroup}
 			byKey[k] = g
 		}
 		g.allocs = append(g.allocs, a)
@@ -61,11 +61,11 @@ func stackedGroups(allocs []*api.AllocationListStub) []*group {
 // decide returns the allocation to stop to spread g, or why g stays as it is.
 // It moves one allocation per group and per run: the next run sees where
 // Nomad put it.
-func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.NodeListStub, minAge time.Duration, now time.Time) (*Move, string) {
+func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.NodeListStub, minAge time.Duration, now time.Time) (*move, string) {
 	var tg *api.TaskGroup
 	if job != nil {
 		for _, t := range job.TaskGroups {
-			if t.Name != nil && *t.Name == g.Name {
+			if t.Name != nil && *t.Name == g.name {
 				tg = t
 			}
 		}
@@ -128,10 +128,10 @@ func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.N
 			onSrc = append(onSrc, a)
 		}
 	}
-	return &Move{
-		Group:  g.String(),
-		Alloc:  newestOf(onSrc),
-		Reason: fmt.Sprintf("%d of %d allocations on one node, where %s can run them", most, len(g.allocs), count(usable, "node")),
+	return &move{
+		group:  g.String(),
+		alloc:  newestOf(onSrc),
+		reason: fmt.Sprintf("%d of %d allocations on one node, where %s can run them", most, len(g.allocs), count(usable, "node")),
 		excess: most - even,
 	}, ""
 }

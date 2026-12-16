@@ -168,15 +168,15 @@ func TestDecide(t *testing.T) {
 			if tt.job != nil {
 				tt.job(j)
 			}
-			g := &group{Namespace: "default", Job: "web", Name: "web", allocs: tt.allocs}
+			g := &group{namespace: "default", job: "web", name: "web", allocs: tt.allocs}
 			m, why := decide(g, j, tt.dep, tt.nodes, tt.minAge, now)
 			switch {
 			case tt.move != "" && m == nil:
 				t.Fatalf("want %s stopped, got nothing: %s", tt.move, why)
-			case tt.move != "" && m.Alloc.ID != tt.move:
-				t.Fatalf("want %s stopped, got %s", tt.move, m.Alloc.ID)
+			case tt.move != "" && m.alloc.ID != tt.move:
+				t.Fatalf("want %s stopped, got %s", tt.move, m.alloc.ID)
 			case tt.move == "" && m != nil:
-				t.Fatalf("want nothing stopped, got %s: %s", m.Alloc.ID, m.Reason)
+				t.Fatalf("want nothing stopped, got %s: %s", m.alloc.ID, m.reason)
 			case tt.move == "" && !strings.Contains(why, tt.reason):
 				t.Fatalf("want a reason with %q, got %q", tt.reason, why)
 			}
@@ -185,7 +185,7 @@ func TestDecide(t *testing.T) {
 }
 
 func TestDecideOnMissingJob(t *testing.T) {
-	g := &group{Namespace: "default", Job: "web", Name: "web", allocs: []*api.AllocationListStub{alloc("w1", "a", 11), alloc("w2", "a", 12)}}
+	g := &group{namespace: "default", job: "web", name: "web", allocs: []*api.AllocationListStub{alloc("w1", "a", 11), alloc("w2", "a", 12)}}
 	if m, why := decide(g, nil, nil, nodeMap(node("a"), node("b")), 0, now); m != nil || !strings.Contains(why, "no longer exists") {
 		t.Fatalf("want nothing stopped for a missing job, got %v, %q", m, why)
 	}

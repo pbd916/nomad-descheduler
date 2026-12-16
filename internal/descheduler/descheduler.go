@@ -71,16 +71,16 @@ func Run(ctx context.Context, c Cluster, cfg Config, log *slog.Logger) (Report, 
 	}
 
 	now := time.Now()
-	var moves []*Move
+	var moves []*move
 	for _, g := range stackedGroups(allocs) {
 		r.Stacked++
-		job, err := c.Job(ctx, g.Namespace, g.Job)
+		job, err := c.Job(ctx, g.namespace, g.job)
 		if err != nil {
 			return r, fmt.Errorf("read job of %s: %w", g, err)
 		}
 		var dep *api.Deployment
 		if job != nil {
-			if dep, err = c.LatestDeployment(ctx, g.Namespace, g.Job); err != nil {
+			if dep, err = c.LatestDeployment(ctx, g.namespace, g.job); err != nil {
 				return r, fmt.Errorf("read deployment of %s: %w", g, err)
 			}
 		}
@@ -94,16 +94,16 @@ func Run(ctx context.Context, c Cluster, cfg Config, log *slog.Logger) (Report, 
 	r.Planned = len(moves)
 	// The most stacked groups first, while the budget lasts, with the
 	// namespaces taking turns: the jobs of one cannot take every move of a run.
-	slices.SortStableFunc(moves, func(a, b *Move) int { return cmp.Compare(b.excess, a.excess) })
+	slices.SortStableFunc(moves, func(a, b *move) int { return cmp.Compare(b.excess, a.excess) })
 	turns := map[string]int{}
 	for _, m := range moves {
-		m.turn = turns[m.Alloc.Namespace]
-		turns[m.Alloc.Namespace]++
+		m.turn = turns[m.alloc.Namespace]
+		turns[m.alloc.Namespace]++
 	}
-	slices.SortStableFunc(moves, func(a, b *Move) int { return cmp.Compare(a.turn, b.turn) })
+	slices.SortStableFunc(moves, func(a, b *move) int { return cmp.Compare(a.turn, b.turn) })
 
 	for i, m := range moves {
-		attrs := []any{"group", m.Group, "alloc", short(m.Alloc.ID), "node", m.Alloc.NodeName, "reason", m.Reason}
+		attrs := []any{"group", m.group, "alloc", short(m.alloc.ID), "node", m.alloc.NodeName, "reason", m.reason}
 		switch {
 		case i >= cfg.MaxMoves:
 			log.Info("leaving move to a later run", attrs...)
@@ -113,23 +113,23 @@ func Run(ctx context.Context, c Cluster, cfg Config, log *slog.Logger) (Report, 
 			continue
 		}
 		log.Info("stopping allocation", attrs...)
-		next, err := move(ctx, c, m.Alloc, cfg.Timeout)
+		next, err := replace(ctx, c, m.alloc, cfg.Timeout)
 		if err != nil {
-			return r, fmt.Errorf("move allocation %s of %s: %w", short(m.Alloc.ID), m.Group, err)
+			return r, fmt.Errorf("move allocation %s of %s: %w", short(m.alloc.ID), m.group, err)
 		}
 		r.Moved++
-		if next.NodeID == m.Alloc.NodeID {
-			log.Warn("Nomad placed the replacement on the same node", "group", m.Group, "alloc", short(next.ID), "node", next.NodeName)
+		if next.NodeID == m.alloc.NodeID {
+			log.Warn("Nomad placed the replacement on the same node", "group", m.group, "alloc", short(next.ID), "node", next.NodeName)
 			continue
 		}
-		log.Info("moved allocation", "group", m.Group, "alloc", short(next.ID), "from", m.Alloc.NodeName, "to", next.NodeName)
+		log.Info("moved allocation", "group", m.group, "alloc", short(next.ID), "from", m.alloc.NodeName, "to", next.NodeName)
 	}
 	return r, nil
 }
 
-// move stops an allocation and waits until Nomad runs its replacement, which
+// replace stops an allocation and waits until Nomad runs its replacement, which
 // it returns.
-func move(ctx context.Context, c Cluster, a *api.AllocationListStub, timeout time.Duration) (*api.Allocation, error) {
+func replace(ctx context.Context, c Cluster, a *api.AllocationListStub, timeout time.Duration) (*api.Allocation, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := c.Stop(ctx, a.Namespace, a.ID); err != nil {
