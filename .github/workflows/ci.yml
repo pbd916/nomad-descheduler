@@ -26,7 +26,18 @@ jobs:
           if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
       - run: go vet -tags e2e ./...
       - run: go tool staticcheck -tags e2e ./...
-      - run: go test -race ./...
+      - run: go test -race -coverprofile=cover.out ./...
+      # The README's badges are static: they must not say more than this run.
+      - name: README badges
+        run: |
+          go_version=$(go list -m -f '{{.GoVersion}}')
+          grep -qF "badge/Go-${go_version}-" README.md ||
+            { echo "::error::the Go badge of README.md is not go.mod's ${go_version}"; exit 1; }
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {print int($3)}')
+          badge=$(sed -n 's|.*badge/coverage-\([0-9]*\)%25.*|\1|p' README.md)
+          echo "coverage ${total}%, badge ${badge}%"
+          [ "$total" -ge "$badge" ] ||
+            { echo "::error::coverage is ${total}%, below the ${badge}% of the badge in README.md"; exit 1; }
       - run: go tool govulncheck ./...
 
   e2e:
