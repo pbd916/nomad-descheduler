@@ -10,3 +10,5 @@ The changes an operator would notice, release by release. The format follows [Ke
 - A periodic job, and the ACL policy, that run it on Nomad with its workload identity.
 - `-version`, which prints the version the binary was built from.
 - Linux binaries for AMD64 and ARM64, with their checksums, on each release.
+
+[Unreleased]: https://github.com/pbd916/nomad-descheduler/commits/main
