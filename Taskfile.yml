@@ -1,6 +1,7 @@
 ---
 # https://taskfile.dev. The check job in .github/workflows/ci.yml runs the
-# commands of `check` as steps of its own: change both together.
+# commands of `check` as steps of its own: change both together. It also fails
+# when the README's badges say more than go.mod and the coverage.
 version: "3"
 
 vars:
@@ -18,7 +19,7 @@ tasks:
       - test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - go vet -tags e2e ./...
       - go tool staticcheck -tags e2e ./...
-      - go test {{.RACE}} ./...
+      - go test {{.RACE}} -cover ./...
       - go tool govulncheck ./...
 
   e2e:
