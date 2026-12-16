@@ -9,8 +9,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -24,33 +26,41 @@ import (
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run() int {
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("nomad-descheduler", flag.ContinueOnError)
+	flags.SetOutput(stderr)
 	var cfg descheduler.Config
-	flag.BoolVar(&cfg.DryRun, "dry-run", true, "log the moves without stopping anything")
-	flag.IntVar(&cfg.MaxMoves, "max-moves", 5, "most allocations to stop in one run")
-	flag.DurationVar(&cfg.MinAge, "min-age", 15*time.Minute, "leave a group alone until all its allocations are this old")
-	flag.DurationVar(&cfg.Timeout, "timeout", 5*time.Minute, "how long a replacement may take to run")
+	flags.BoolVar(&cfg.DryRun, "dry-run", true, "log the moves without stopping anything")
+	flags.IntVar(&cfg.MaxMoves, "max-moves", 5, "most allocations to stop in one run")
+	flags.DurationVar(&cfg.MinAge, "min-age", 15*time.Minute, "leave a group alone until all its allocations are this old")
+	flags.DurationVar(&cfg.Timeout, "timeout", 5*time.Minute, "how long a replacement may take to run")
 	// Not NOMAD_NAMESPACE: Nomad sets it in every task, to the job's own.
-	flag.StringVar(&cfg.Namespace, "namespace", "*", "namespace to look in, or * for all of them")
-	printVersion := flag.Bool("version", false, "print the version and exit")
-	flag.Parse()
+	flags.StringVar(&cfg.Namespace, "namespace", "*", "namespace to look in, or * for all of them")
+	printVersion := flags.Bool("version", false, "print the version and exit")
+	if err := flags.Parse(args); err != nil {
+		// As flag.ExitOnError does: -h asks for the usage, and is no error.
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
 	if *printVersion {
 		// go build stamps the git tag of the commit into the binary, or a
 		// pseudo-version when the commit has none.
 		if info, ok := debug.ReadBuildInfo(); ok {
-			fmt.Println(info.Main.Version)
+			fmt.Fprintln(stdout, info.Main.Version)
 		}
 		return 0
 	}
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if flag.NArg() > 0 || cfg.MaxMoves < 0 || cfg.MinAge < 0 || cfg.Timeout <= 0 {
-		fmt.Fprintln(os.Stderr, "usage: nomad-descheduler [flags]; -max-moves and -min-age take no negative value, -timeout must be positive")
-		flag.PrintDefaults()
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+	if flags.NArg() > 0 || cfg.MaxMoves < 0 || cfg.MinAge < 0 || cfg.Timeout <= 0 {
+		fmt.Fprintln(stderr, "usage: nomad-descheduler [flags]; -max-moves and -min-age take no negative value, -timeout must be positive")
+		flags.PrintDefaults()
 		return 2
 	}
 	client, err := api.NewClient(api.DefaultConfig())
