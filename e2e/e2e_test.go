@@ -173,8 +173,19 @@ ports {
 
 // start runs a Nomad agent with config, until close.
 func (c *cluster) start(t *testing.T, name, config string) {
-	config = fmt.Sprintf("name = %q\ndata_dir = %q\nbind_addr = \"127.0.0.1\"\nacl {\n  enabled = true\n}\n",
-		name, filepath.ToSlash(filepath.Join(c.dir, name))) + config
+	// Nomad will not advertise a loopback address unless told to.
+	config = fmt.Sprintf(`name      = %q
+data_dir  = %q
+bind_addr = "127.0.0.1"
+advertise {
+  http = "127.0.0.1"
+  rpc  = "127.0.0.1"
+  serf = "127.0.0.1"
+}
+acl {
+  enabled = true
+}
+`, name, filepath.ToSlash(filepath.Join(c.dir, name))) + config
 	file := filepath.Join(c.dir, name+".hcl")
 	if err := os.WriteFile(file, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
