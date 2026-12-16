@@ -23,27 +23,36 @@ type fake struct {
 	ends    string
 	stopped []string
 	reads   map[string]int
+	fail    map[string]error // what a method returns instead, by its name
 }
 
-func (f *fake) Nodes(context.Context) ([]*api.NodeListStub, error) { return f.nodes, nil }
+func (f *fake) Nodes(context.Context) ([]*api.NodeListStub, error) { return f.nodes, f.fail["Nodes"] }
 
 func (f *fake) Allocations(context.Context, string) ([]*api.AllocationListStub, error) {
-	return f.allocs, nil
+	return f.allocs, f.fail["Allocations"]
 }
 
-func (f *fake) Job(_ context.Context, ns, id string) (*api.Job, error) { return f.jobs[ns+"/"+id], nil }
+func (f *fake) Job(_ context.Context, ns, id string) (*api.Job, error) {
+	return f.jobs[ns+"/"+id], f.fail["Job"]
+}
 
 func (f *fake) LatestDeployment(context.Context, string, string) (*api.Deployment, error) {
-	return &api.Deployment{ID: "d1", Status: api.DeploymentStatusSuccessful}, nil
+	return &api.Deployment{ID: "d1", Status: api.DeploymentStatusSuccessful}, f.fail["LatestDeployment"]
 }
 
 func (f *fake) Stop(_ context.Context, _, id string) error {
+	if err := f.fail["Stop"]; err != nil {
+		return err
+	}
 	f.stopped = append(f.stopped, id)
 	return nil
 }
 
 func (f *fake) Allocation(ctx context.Context, _, id string, index uint64) (*api.Allocation, uint64, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	if err := f.fail["Allocation"]; err != nil {
 		return nil, 0, err
 	}
 	f.reads[id]++
@@ -147,6 +156,37 @@ func TestRunStopsAtAFailedReplacement(t *testing.T) {
 	}
 	if len(f.stopped) != 1 || r.Moved != 0 {
 		t.Fatalf("want the run over after its first stop, got %+v and %v stopped", r, f.stopped)
+	}
+}
+
+func TestRunLogsWhyItLeavesAGroup(t *testing.T) {
+	f := stackedCluster()
+	f.jobs["default/api"].Meta = map[string]string{MetaSkip: "true"}
+	r, logs, err := run(t, f, Config{DryRun: true, MaxMoves: 5})
+	if err != nil || r != (Report{Stacked: 2, Planned: 1}) {
+		t.Fatalf("want web planned and api left, got %+v, %v", r, err)
+	}
+	if !strings.Contains(logs, `msg="leaving group as it is" group=default/api/api reason=`) {
+		t.Fatalf("want api left with its reason in the logs:\n%s", logs)
+	}
+}
+
+func TestRunStopsAtAnErrorOfNomad(t *testing.T) {
+	for call, want := range map[string]string{
+		"Nodes":            "list nodes: boom",
+		"Allocations":      "list allocations: boom",
+		"Job":              "read job of default/api/api: boom",
+		"LatestDeployment": "read deployment of default/api/api: boom",
+		"Stop":             "move allocation w3 of default/web/web: stop: boom",
+		"Allocation":       "move allocation w3 of default/web/web: wait for Nomad to place a replacement: boom",
+	} {
+		t.Run(call, func(t *testing.T) {
+			f := stackedCluster()
+			f.fail = map[string]error{call: errors.New("boom")}
+			if _, _, err := run(t, f, Config{MaxMoves: 1}); err == nil || err.Error() != want {
+				t.Fatalf("want %q, got %v", want, err)
+			}
+		})
 	}
 }
 
