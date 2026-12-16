@@ -5,8 +5,8 @@
 #   nomad acl policy apply -namespace default -job nomad-descheduler \
 #     nomad-descheduler deploy/policy.hcl
 #
-# There is no release to fetch yet: the binary is expected on the clients,
-# at /usr/local/bin/nomad-descheduler.
+# The binary is expected on the clients, at /usr/local/bin/nomad-descheduler:
+# build it, or take it from a release.
 job "nomad-descheduler" {
   type = "batch"
 
