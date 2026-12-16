@@ -41,7 +41,7 @@ go build ./cmd/nomad-descheduler
 ./nomad-descheduler -dry-run=false   # does it
 ```
 
-It reaches Nomad as the `nomad` CLI does, through `NOMAD_ADDR`, `NOMAD_TOKEN`, `NOMAD_REGION` and the `NOMAD_CACERT` family of variables.
+It reaches Nomad as the `nomad` CLI does, through `NOMAD_ADDR`, `NOMAD_TOKEN`, `NOMAD_REGION` and the `NOMAD_CACERT` family of variables. CI tests it against the Nomad release in [`e2e/Dockerfile`](e2e/Dockerfile), which Dependabot keeps current.
 
 | Flag | Default | |
 |---|---|---|
@@ -51,6 +51,8 @@ It reaches Nomad as the `nomad` CLI does, through `NOMAD_ADDR`, `NOMAD_TOKEN`, `
 | `-timeout` | `5m` | How long a replacement may take to run. |
 | `-namespace` | `*` | Namespace to look in, or `*` for all of them. `NOMAD_NAMESPACE` does not apply: Nomad sets it in every task, to the task's own namespace. |
 | `-version` | | Print the version and exit. |
+
+It exits with 0 after a run, 1 when a run fails, and 2 on a wrong flag.
 
 ## Running it on Nomad
 
