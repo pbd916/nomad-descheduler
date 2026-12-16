@@ -72,7 +72,7 @@ func TestSpreadsWhenNodesJoin(t *testing.T) {
 	if _, _, err := c.admin.Jobs().Register(job, nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the deployment of web to succeed", func() bool {
+	c.waitFor(t, "the deployment of web to succeed", func() bool {
 		d, _, err := c.admin.Jobs().LatestDeployment("web", nil)
 		return err == nil && d != nil && d.Status == api.DeploymentStatusSuccessful
 	})
@@ -103,9 +103,10 @@ type cluster struct {
 }
 
 type agent struct {
-	name string
-	cmd  *exec.Cmd
-	log  *os.File
+	name   string
+	cmd    *exec.Cmd
+	log    *os.File
+	exited chan struct{}
 }
 
 func newCluster(t *testing.T, bin string) *cluster {
@@ -129,7 +130,7 @@ ports {
 		t.Fatal(err)
 	}
 	var token *api.ACLToken
-	waitFor(t, "the server to bootstrap its ACLs", func() bool {
+	c.waitFor(t, "the server to bootstrap its ACLs", func() bool {
 		token, _, err = c.admin.ACLTokens().Bootstrap(nil)
 		return err == nil
 	})
@@ -156,8 +157,9 @@ ports {
 func (c *cluster) addClient(t *testing.T, name string) {
 	c.start(t, name, fmt.Sprintf(`
 client {
-  enabled = true
-  servers = ["127.0.0.1:%d"]
+  enabled           = true
+  servers           = ["127.0.0.1:%d"]
+  network_interface = %q
 }
 plugin "raw_exec" {
   config {
@@ -168,7 +170,25 @@ ports {
   http = %d
   rpc  = %d
   serf = %d
-}`, c.rpc, freePort(t), freePort(t), freePort(t)))
+}`, c.rpc, loopback(t), freePort(t), freePort(t), freePort(t)))
+}
+
+// loopback is the name of the loopback interface. Without a named interface,
+// a client looks for the one of the default route, and on Windows, Nomad
+// 2.1.1 finds it by parsing the output of ipconfig, which Windows translates:
+// in French, it finds none and the client does not start.
+func loopback(t *testing.T) string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range ifaces {
+		if i.Flags&net.FlagLoopback != 0 {
+			return i.Name
+		}
+	}
+	t.Fatal("no loopback interface")
+	return ""
 }
 
 // start runs a Nomad agent with config, until close.
@@ -199,7 +219,12 @@ acl {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	c.agents = append(c.agents, agent{name, cmd, out})
+	a := agent{name, cmd, out, make(chan struct{})}
+	go func() {
+		_ = cmd.Wait()
+		close(a.exited)
+	}()
+	c.agents = append(c.agents, a)
 }
 
 // close stops every job, then every agent, clients before the server: a
@@ -222,7 +247,7 @@ func (c *cluster) close(t *testing.T) {
 	}
 	for _, a := range slices.Backward(c.agents) {
 		_ = a.cmd.Process.Kill()
-		_ = a.cmd.Wait()
+		<-a.exited
 		_ = a.log.Close()
 		if t.Failed() {
 			if log, err := os.ReadFile(a.log.Name()); err == nil {
@@ -233,7 +258,7 @@ func (c *cluster) close(t *testing.T) {
 }
 
 func (c *cluster) waitReady(t *testing.T, n int) {
-	waitFor(t, fmt.Sprintf("%d ready nodes", n), func() bool {
+	c.waitFor(t, fmt.Sprintf("%d ready nodes", n), func() bool {
 		nodes, _, err := c.admin.Nodes().List(nil)
 		ready := 0
 		for _, node := range nodes {
@@ -283,9 +308,26 @@ func (c *cluster) wantSpread(t *testing.T, want ...int) {
 	}
 }
 
-func waitFor(t *testing.T, what string, ok func() bool) {
+// waitFor waits for ok, and gives up as soon as an agent exits: the cluster
+// would not get there anymore.
+func (c *cluster) waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	if !poll(t.Context(), ok) {
+	var exited string
+	done := poll(t.Context(), func() bool {
+		for _, a := range c.agents {
+			select {
+			case <-a.exited:
+				exited = a.name
+				return true
+			default:
+			}
+		}
+		return ok()
+	})
+	switch {
+	case exited != "":
+		t.Fatalf("agent %s exited while waiting for %s", exited, what)
+	case !done:
 		t.Fatalf("gave up waiting for %s", what)
 	}
 }
