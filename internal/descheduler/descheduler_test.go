@@ -23,25 +23,37 @@ type fake struct {
 	ends    string
 	stopped []string
 	reads   map[string]int
-	fail    map[string]error // what a method returns instead, by its name
+	fail    map[call]error // what a method returns instead
 }
 
-func (f *fake) Nodes(context.Context) ([]*api.NodeListStub, error) { return f.nodes, f.fail["Nodes"] }
+// call names a method of fake, which fail makes return an error.
+type call string
+
+const (
+	callNodes            call = "Nodes"
+	callAllocations      call = "Allocations"
+	callJob              call = "Job"
+	callLatestDeployment call = "LatestDeployment"
+	callStop             call = "Stop"
+	callAllocation       call = "Allocation"
+)
+
+func (f *fake) Nodes(context.Context) ([]*api.NodeListStub, error) { return f.nodes, f.fail[callNodes] }
 
 func (f *fake) Allocations(context.Context, string) ([]*api.AllocationListStub, error) {
-	return f.allocs, f.fail["Allocations"]
+	return f.allocs, f.fail[callAllocations]
 }
 
 func (f *fake) Job(_ context.Context, ns, id string) (*api.Job, error) {
-	return f.jobs[ns+"/"+id], f.fail["Job"]
+	return f.jobs[ns+"/"+id], f.fail[callJob]
 }
 
 func (f *fake) LatestDeployment(context.Context, string, string) (*api.Deployment, error) {
-	return &api.Deployment{ID: "d1", Status: api.DeploymentStatusSuccessful}, f.fail["LatestDeployment"]
+	return &api.Deployment{ID: "d1", Status: api.DeploymentStatusSuccessful}, f.fail[callLatestDeployment]
 }
 
 func (f *fake) Stop(_ context.Context, _, id string) error {
-	if err := f.fail["Stop"]; err != nil {
+	if err := f.fail[callStop]; err != nil {
 		return err
 	}
 	f.stopped = append(f.stopped, id)
@@ -52,7 +64,7 @@ func (f *fake) Allocation(ctx context.Context, _, id string, index uint64) (*api
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
-	if err := f.fail["Allocation"]; err != nil {
+	if err := f.fail[callAllocation]; err != nil {
 		return nil, 0, err
 	}
 	f.reads[id]++
@@ -188,17 +200,17 @@ func TestRunLogsWhyItLeavesAGroup(t *testing.T) {
 }
 
 func TestRunStopsAtAnErrorOfNomad(t *testing.T) {
-	for call, want := range map[string]string{
-		"Nodes":            "list nodes: boom",
-		"Allocations":      "list allocations: boom",
-		"Job":              "read job of default/api/api: boom",
-		"LatestDeployment": "read deployment of default/api/api: boom",
-		"Stop":             "move allocation w3 of default/web/web: stop: boom",
-		"Allocation":       "move allocation w3 of default/web/web: wait for Nomad to place a replacement: boom",
+	for c, want := range map[call]string{
+		callNodes:            "list nodes: boom",
+		callAllocations:      "list allocations: boom",
+		callJob:              "read job of default/api/api: boom",
+		callLatestDeployment: "read deployment of default/api/api: boom",
+		callStop:             "move allocation w3 of default/web/web: stop: boom",
+		callAllocation:       "move allocation w3 of default/web/web: wait for Nomad to place a replacement: boom",
 	} {
-		t.Run(call, func(t *testing.T) {
+		t.Run(string(c), func(t *testing.T) {
 			f := stackedCluster()
-			f.fail = map[string]error{call: errors.New("boom")}
+			f.fail = map[call]error{c: errors.New("boom")}
 			if _, _, err := run(t, f, Config{MaxMoves: 1}); err == nil || err.Error() != want {
 				t.Fatalf("want %q, got %v", want, err)
 			}
