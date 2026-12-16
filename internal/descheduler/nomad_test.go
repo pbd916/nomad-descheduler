@@ -9,9 +9,9 @@ import (
 	"github.com/hashicorp/nomad/api"
 )
 
-// nomadAPI is a Cluster in front of an HTTP server that answers as a Nomad
+// nomadAPI is the Nomad cluster behind an HTTP server that answers as a Nomad
 // agent would, and fails the test on a query parameter it does not expect.
-func nomadAPI(t *testing.T) Cluster {
+func nomadAPI(t *testing.T) Nomad {
 	t.Helper()
 	reply := func(body string, want map[string]string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +44,7 @@ func nomadAPI(t *testing.T) Cluster {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewCluster(c)
+	return NewNomad(c)
 }
 
 func TestClusterAsksNomad(t *testing.T) {

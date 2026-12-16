@@ -327,7 +327,7 @@ func (c *cluster) wantRun(t *testing.T, dryRun bool, want descheduler.Report) {
 	t.Helper()
 	cfg := descheduler.Config{DryRun: dryRun, MaxMoves: 5, Timeout: 2 * time.Minute, Namespace: "*"}
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
-	got, err := descheduler.Run(t.Context(), descheduler.NewCluster(c.limited), cfg, log)
+	got, err := descheduler.Run(t.Context(), descheduler.NewNomad(c.limited), cfg, log)
 	if err != nil {
 		t.Fatal(err)
 	}

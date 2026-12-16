@@ -73,7 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// waiting: Nomad still places the replacement of what it stopped.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	r, err := descheduler.Run(ctx, descheduler.NewCluster(client), cfg, log)
+	r, err := descheduler.Run(ctx, descheduler.NewNomad(client), cfg, log)
 	log.Info("run over", "stacked", r.Stacked, "planned", r.Planned, "moved", r.Moved, "dry_run", cfg.DryRun)
 	if err != nil {
 		log.Error("run failed", "err", err)
