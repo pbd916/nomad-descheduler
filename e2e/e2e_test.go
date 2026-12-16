@@ -227,23 +227,10 @@ acl {
 	c.agents = append(c.agents, a)
 }
 
-// close stops every job, then every agent, clients before the server: a
-// client that goes leaves its tasks running.
+// close stops every job, then every agent, clients before the server.
 func (c *cluster) close(t *testing.T) {
 	if c.admin != nil {
-		jobs, _, err := c.admin.Jobs().List(nil)
-		for _, j := range jobs {
-			if _, _, err := c.admin.Jobs().Deregister(j.ID, true, nil); err != nil {
-				t.Errorf("stop %s: %v", j.ID, err)
-			}
-		}
-		// Not t.Context(): it ends before the cleanups run.
-		if err == nil && !poll(context.Background(), func() bool {
-			allocs, _, err := c.admin.Allocations().List(&api.QueryOptions{Filter: `ClientStatus == "running"`})
-			return err == nil && len(allocs) == 0
-		}) {
-			t.Errorf("tasks still running")
-		}
+		c.stopJobs(t)
 	}
 	for _, a := range slices.Backward(c.agents) {
 		_ = a.cmd.Process.Kill()
@@ -253,6 +240,44 @@ func (c *cluster) close(t *testing.T) {
 			if log, err := os.ReadFile(a.log.Name()); err == nil {
 				t.Logf("log of %s:\n%s", a.name, tail(string(log), 40))
 			}
+		}
+	}
+}
+
+// stopJobs stops every job, waits for its tasks to end, and has the clients
+// collect its allocations, which ends the processes that hold their files. A
+// client that goes leaves all of them running.
+func (c *cluster) stopJobs(t *testing.T) {
+	jobs, _, err := c.admin.Jobs().List(nil)
+	if err != nil {
+		t.Errorf("list jobs: %v", err)
+		return
+	}
+	for _, j := range jobs {
+		// Not purged: Nomad deletes a purged job's allocations at once, while
+		// their tasks still run.
+		if _, _, err := c.admin.Jobs().Deregister(j.ID, false, nil); err != nil {
+			t.Errorf("stop %s: %v", j.ID, err)
+		}
+	}
+	var allocs []*api.AllocationListStub
+	// Not t.Context(): it ends before the cleanups run.
+	if !poll(context.Background(), func() bool {
+		allocs, _, err = c.admin.Allocations().List(nil)
+		return err == nil && !slices.ContainsFunc(allocs, func(a *api.AllocationListStub) bool {
+			return a.ClientStatus == api.AllocClientStatusPending || a.ClientStatus == api.AllocClientStatusRunning
+		})
+	}) {
+		t.Errorf("tasks still running")
+		return
+	}
+	for _, a := range allocs {
+		// One collection at a time: a client's collection of all its
+		// allocations returns before they are gone. A client may have
+		// collected one itself, past its disk threshold.
+		err := c.admin.Allocations().GC(&api.Allocation{ID: a.ID}, nil)
+		if err != nil && !strings.Contains(err.Error(), "No such allocation on client") {
+			t.Errorf("collect allocation %s: %v", a.ID, err)
 		}
 	}
 }
