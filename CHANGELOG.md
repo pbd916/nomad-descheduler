@@ -7,6 +7,7 @@ The changes an operator would notice, release by release. The format follows [Ke
 ### Changed
 
 - The job of `deploy/` runs in a namespace of its own, `nomad-descheduler`: Nomad gives the policy to any job of its name in its namespace, and in `default` that was anyone who could submit a job there. Create the namespace, attach the policy there, and stop the job in `default`.
+- The namespaces take turns in the moves of a run, so that the jobs of one cannot take every move from the others.
 
 ## [0.0.2] - 2026-12-16
 

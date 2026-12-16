@@ -23,7 +23,7 @@ A run lists the nodes and the live allocations of service jobs. For each task gr
 
 A node could take a group when it is ready, eligible and not draining, is in the job's node pool and datacenters, and has every driver the group uses. Constraints, affinities, spreads and free resources are the scheduler's call, and are not checked. A move that the scheduler undoes is not repeated: the last rule above stops it.
 
-Otherwise the run plans to stop the newest allocation on the node that runs the most. It moves the most stacked groups first, up to `-max-moves` per run, and one allocation per group per run: the next run sees where Nomad put it.
+Otherwise the run plans to stop the newest allocation on the node that runs the most. It moves the most stacked groups first, up to `-max-moves` per run, and one allocation per group per run: the next run sees where Nomad put it. The namespaces take turns, so that the jobs of one cannot take every move of a run.
 
 ## How it moves an allocation
 
