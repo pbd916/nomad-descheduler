@@ -78,6 +78,10 @@ func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.N
 		return nil, "meta " + MetaSkip + " is true"
 	case len(tg.Volumes) > 0:
 		return nil, "the group mounts volumes, which tie its allocations to their nodes"
+	// Nomad places the replacement of a sticky disk's allocation on the node
+	// it left, so a move would only restart it.
+	case tg.EphemeralDisk != nil && tg.EphemeralDisk.Sticky != nil && *tg.EphemeralDisk.Sticky:
+		return nil, "the group's ephemeral disk is sticky, which ties its allocations to their nodes"
 	case dep != nil && !settled(dep.Status):
 		return nil, "deployment " + short(dep.ID) + " is " + dep.Status
 	case tg.Count != nil && len(g.allocs) != *tg.Count:
