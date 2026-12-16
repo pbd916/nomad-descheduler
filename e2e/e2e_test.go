@@ -9,7 +9,9 @@ package e2e
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -273,10 +275,11 @@ func (c *cluster) stopJobs(t *testing.T) {
 	}
 	for _, a := range allocs {
 		// One collection at a time: a client's collection of all its
-		// allocations returns before they are gone. A client may have
-		// collected one itself, past its disk threshold.
+		// allocations returns before they are gone. The API client reads the
+		// empty answer of a collection as io.EOF, and a client may have
+		// collected an allocation itself, past its disk threshold.
 		err := c.admin.Allocations().GC(&api.Allocation{ID: a.ID}, nil)
-		if err != nil && !strings.Contains(err.Error(), "No such allocation on client") {
+		if err != nil && !errors.Is(err, io.EOF) && !strings.Contains(err.Error(), "No such allocation on client") {
 			t.Errorf("collect allocation %s: %v", a.ID, err)
 		}
 	}
