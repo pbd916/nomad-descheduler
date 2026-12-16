@@ -30,7 +30,7 @@ It keeps no state between runs, marks no node ineligible, and changes no job.
 
 ## Running it
 
-From a clone, with Go 1.27.5 or later:
+Take a Linux binary, amd64 or arm64, from a [release](https://github.com/pbd916/nomad-descheduler/releases), and check it against the release's `SHA256SUMS`. Or build it from a clone, with Go 1.27.5 or later:
 
 ```sh
 go build ./cmd/nomad-descheduler
@@ -47,6 +47,7 @@ It reaches Nomad as the `nomad` CLI does, through `NOMAD_ADDR`, `NOMAD_TOKEN`, `
 | `-min-age` | `15m` | Leave a group alone until all its allocations are this old. |
 | `-timeout` | `5m` | How long a replacement may take to run. |
 | `-namespace` | `*` | Namespace to look in, or `*` for all of them. `NOMAD_NAMESPACE` does not apply: Nomad sets it in every task, to the task's own namespace. |
+| `-version` | | Print the version and exit. |
 
 ## Running it on Nomad
 
@@ -58,16 +59,17 @@ nomad acl policy apply -namespace default -job nomad-descheduler \
 nomad job run deploy/nomad-descheduler.nomad.hcl
 ```
 
-The policy reads nodes, jobs and allocations in every namespace, and holds `alloc-lifecycle`, which stopping an allocation needs. There is no release yet: the job expects the binary on its clients, at `/usr/local/bin/nomad-descheduler`.
+The policy reads nodes, jobs and allocations in every namespace, and holds `alloc-lifecycle`, which stopping an allocation needs. The job expects the binary on its clients, at `/usr/local/bin/nomad-descheduler`.
 
 ## Development
 
 ```sh
-go test ./...
-go vet -tags e2e ./...
-go tool staticcheck -tags e2e ./...
-go tool govulncheck ./...
-NOMAD_BIN=/path/to/nomad go test -tags e2e ./e2e/
+task check                          # gofmt, go vet, staticcheck, unit tests, govulncheck
+NOMAD_BIN=/path/to/nomad task e2e   # the end-to-end test
 ```
 
-The end-to-end test starts a Nomad server and three clients on 127.0.0.1, with ACLs on, and runs the descheduler with the token of [`deploy/policy.hcl`](deploy/policy.hcl). It plays the case of the Nomad issue: three allocations on one node, two nodes join, and two runs spread them, one move each. The workload is the test binary itself, run by the `raw_exec` driver. Nomad clients need root on Linux, so CI builds the test binary and runs it with `sudo`.
+[CONTRIBUTING.md](CONTRIBUTING.md) says what to install, and how a change gets in. The end-to-end test starts a Nomad server and three clients on 127.0.0.1, with ACLs on, and runs the descheduler with the token of [`deploy/policy.hcl`](deploy/policy.hcl). It plays the case of the Nomad issue: three allocations on one node, two nodes join, and two runs spread them, one move each. The workload is the test binary itself, run by the `raw_exec` driver. Nomad clients need root on Linux, so CI and `task e2e` build the test binary and run it with `sudo`.
+
+## License
+
+[Apache License 2.0](LICENSE).

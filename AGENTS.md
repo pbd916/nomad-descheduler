@@ -11,15 +11,11 @@ nomad-descheduler spreads the allocations of a Nomad service group that share a 
 ## Before committing
 
 ```sh
-gofmt -l .                           # prints nothing
-go vet -tags e2e ./...
-go tool staticcheck -tags e2e ./...
-go test ./...
-go tool govulncheck ./...
-NOMAD_BIN=/path/to/nomad go test -tags e2e ./e2e/   # when what it moves, or how, changes
+task check                          # gofmt, go vet, staticcheck, unit tests, govulncheck
+NOMAD_BIN=/path/to/nomad task e2e   # when what it moves, or how, changes
 ```
 
-CI also runs `go test -race`, which needs cgo. Say what you could not run.
+Without Task, run the commands of `Taskfile.yml`. `task check` runs the race detector everywhere but on Windows, where it needs cgo. Say what you could not run.
 
 ## Rules of the code
 
@@ -27,6 +23,6 @@ CI also runs `go test -race`, which needs cgo. Say what you could not run.
 - **The scheduler places.** The descheduler stops an allocation and lets Nomad place it again. It never marks a node ineligible and never changes a job.
 - **Every group left alone is logged with its reason.** A new rule gets its reason, a case in `TestDecide`, and its line in the README's "How it decides".
 - **Dry-run by default.**
-- **The Nomad API client has no tags.** It is pinned to the commit of a Nomad release, which Dependabot does not follow. Bump it with the Nomad version in `e2e/Dockerfile`: `go get github.com/hashicorp/nomad/api@<release commit>`.
+- **The Nomad API client has no tags.** It is pinned to the commit of a Nomad release, and Dependabot ignores it. Bump it with the Nomad version in `e2e/Dockerfile`: `go get github.com/hashicorp/nomad/api@<release commit>`.
 - **YAML files start with `---`.** Actions are pinned to a commit SHA, with the version in a trailing comment.
 - **Comments explain why,** not what.
