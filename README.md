@@ -1,0 +1,71 @@
+# nomad-descheduler
+
+Nomad places an allocation once. When a node fails, Nomad moves its allocations to the nodes that are left. When the node comes back, or a new one joins, nothing moves them out again. A service that ran one instance per node on three nodes can keep two of its instances on one node for as long as they run, and lose both if that node fails. This is [hashicorp/nomad#1635](https://github.com/hashicorp/nomad/issues/1635), open since 2016.
+
+nomad-descheduler finds the service groups that run more than one allocation on a node while another node could take one. It stops one allocation per group and lets Nomad's scheduler place it again. It runs once and exits; a periodic job runs it again. By default it only logs what it would do.
+
+## How it decides
+
+A run lists the nodes and the live allocations of service jobs. For each task group that runs more than one allocation on a node, it reads the job and its latest deployment, and leaves the group alone when:
+
+- the job is stopped or gone, or `nomad-descheduler.skip = "true"` is in the meta of the job or of the group;
+- the group mounts volumes, host or CSI, which tie its allocations to their nodes;
+- a deployment of the job is under way;
+- the group runs fewer or more allocations than its count, or one of them is not running, is unhealthy, or is younger than `-min-age`;
+- the group is already as even as the nodes allow: 4 allocations on 3 nodes leave 2 on one of them;
+- the node it would move one from is ineligible or draining, which is its operator's business;
+- Nomad itself placed the group's newest allocation on a node that already ran one, and no node that could take it has changed since. Nomad had no better node then, so stopping an allocation again would only restart it.
+
+A node could take a group when it is ready, eligible and not draining, is in the job's node pool and datacenters, and has every driver the group uses. Constraints, affinities, spreads and free resources are the scheduler's call, and are not checked. A move that the scheduler undoes is not repeated: the last rule above stops it.
+
+Otherwise the run plans to stop the newest allocation on the node that runs the most. It moves the most stacked groups first, up to `-max-moves` per run, and one allocation per group per run: the next run sees where Nomad put it.
+
+## How it moves an allocation
+
+It stops the allocation, as `nomad alloc stop` does, and Nomad places a replacement. Nomad's scheduler already scores down the nodes that run allocations of the same job, so the replacement usually goes to a node that runs fewer. The run then waits for the replacement to run, up to `-timeout`, before the next move. A replacement that fails, or does not run in time, ends the run with an error and exit code 1. If Nomad puts the replacement back on the same node, the run logs a warning.
+
+It keeps no state between runs, marks no node ineligible, and changes no job.
+
+## Running it
+
+From a clone, with Go 1.27.5 or later:
+
+```sh
+go build ./cmd/nomad-descheduler
+./nomad-descheduler                  # logs what it would do
+./nomad-descheduler -dry-run=false   # does it
+```
+
+It reaches Nomad as the `nomad` CLI does, through `NOMAD_ADDR`, `NOMAD_TOKEN`, `NOMAD_REGION` and the `NOMAD_CACERT` family of variables.
+
+| Flag | Default | |
+|---|---|---|
+| `-dry-run` | `true` | Log the moves without stopping anything. |
+| `-max-moves` | `5` | Most allocations to stop in one run. |
+| `-min-age` | `15m` | Leave a group alone until all its allocations are this old. |
+| `-timeout` | `5m` | How long a replacement may take to run. |
+| `-namespace` | `*` | Namespace to look in, or `*` for all of them. `NOMAD_NAMESPACE` does not apply: Nomad sets it in every task, to the task's own namespace. |
+
+## Running it on Nomad
+
+[`deploy/nomad-descheduler.nomad.hcl`](deploy/nomad-descheduler.nomad.hcl) runs it every ten minutes, in dry-run until you change its argument. It reaches Nomad through the task API socket with its workload identity, so it needs no token. Attach [the policy it needs](deploy/policy.hcl) to the job, then run the job:
+
+```sh
+nomad acl policy apply -namespace default -job nomad-descheduler \
+  nomad-descheduler deploy/policy.hcl
+nomad job run deploy/nomad-descheduler.nomad.hcl
+```
+
+The policy reads nodes, jobs and allocations in every namespace, and holds `alloc-lifecycle`, which stopping an allocation needs. There is no release yet: the job expects the binary on its clients, at `/usr/local/bin/nomad-descheduler`.
+
+## Development
+
+```sh
+go test ./...
+go vet -tags e2e ./...
+go tool staticcheck -tags e2e ./...
+go tool govulncheck ./...
+NOMAD_BIN=/path/to/nomad go test -tags e2e ./e2e/
+```
+
+The end-to-end test starts a Nomad server and three clients on 127.0.0.1, with ACLs on, and runs the descheduler with the token of [`deploy/policy.hcl`](deploy/policy.hcl). It plays the case of the Nomad issue: three allocations on one node, two nodes join, and two runs spread them, one move each. The workload is the test binary itself, run by the `raw_exec` driver. Nomad clients need root on Linux, so CI builds the test binary and runs it with `sudo`.
