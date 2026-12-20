@@ -58,16 +58,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	log := slog.New(slog.NewTextHandler(stderr, nil))
-	if flags.NArg() > 0 || cfg.MaxMoves < 0 || cfg.MinAge < 0 || cfg.Timeout <= 0 {
-		fmt.Fprintln(stderr, "usage: nomad-descheduler [flags]; -max-moves and -min-age take no negative value, -timeout must be positive")
+	if flags.NArg() > 0 || cfg.MaxMoves < 0 || cfg.MinAge < 0 || cfg.Timeout <= 0 || cfg.Namespace == "" {
+		fmt.Fprintln(stderr, "usage: nomad-descheduler [flags]; -max-moves and -min-age take no negative value, -timeout must be positive, -namespace cannot be empty")
 		flags.PrintDefaults()
 		return 2
 	}
-	client, err := api.NewClient(api.DefaultConfig())
+	apiCfg := api.DefaultConfig()
+	// Nomad sets NOMAD_NAMESPACE in every task; -namespace is the only source.
+	apiCfg.Namespace = ""
+	client, err := api.NewClient(apiCfg)
 	if err != nil {
 		log.Error("cannot configure the Nomad client", "err", err)
 		return 1
 	}
+	defer client.Close()
 
 	// Nomad stops a task with SIGINT or SIGTERM. The run then ends without
 	// waiting: Nomad still places the replacement of what it stopped.
