@@ -229,3 +229,26 @@ func TestRunGivesUpOnAReplacementThatNeverRuns(t *testing.T) {
 		t.Fatalf("want the run over after its first stop, got %v stopped", f.stopped)
 	}
 }
+
+type zeroIndexCluster struct {
+	Cluster
+	seen []uint64
+}
+
+func (z *zeroIndexCluster) Allocation(_ context.Context, _, id string, waitIndex uint64) (*api.Allocation, uint64, error) {
+	z.seen = append(z.seen, waitIndex)
+	return &api.Allocation{ID: id}, 0, nil
+}
+
+func TestAwaitClampsZeroIndex(t *testing.T) {
+	z := &zeroIndexCluster{}
+	_, err := await(t.Context(), z, "default", "a1", func(*api.Allocation) (bool, error) {
+		return len(z.seen) >= 2, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(z.seen) != 2 || z.seen[0] != 0 || z.seen[1] != 1 {
+		t.Fatalf("want wait indices [0 1], got %v", z.seen)
+	}
+}
