@@ -17,9 +17,9 @@ A run lists the nodes and the live allocations of service jobs. For each task gr
 - the group mounts volumes, host or CSI, or has a sticky ephemeral disk, which tie its allocations to their nodes;
 - a deployment of the job is under way;
 - the group runs fewer or more allocations than its count, or one of them is not running, is unhealthy, or is younger than `-min-age`;
-- the group is already as even as the nodes allow: 4 allocations on 3 nodes leave 2 on one of them;
 - the node it would move one from is ineligible or draining, which is its operator's business;
-- Nomad itself placed the group's newest allocation on a node that already ran one, and no node that could take it has changed since. Nomad had no better node then, so stopping an allocation again would only restart it.
+- no eligible node can run the group, or the group is already as even as the eligible nodes allow: 4 allocations on 3 nodes leave 2 on one of them;
+- Nomad itself placed one of the group's newest allocations on a node that already ran one, and no node with room to take one has changed since. Nomad had no better node then, so stopping an allocation again would only restart it.
 
 A node could take a group when it is ready, eligible and not draining, is in the job's node pool and datacenters, and has every driver the group uses. Constraints, affinities, spreads and free resources are the scheduler's call, and are not checked. A move that the scheduler undoes is not repeated: the last rule above stops it.
 
