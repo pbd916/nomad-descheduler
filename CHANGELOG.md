@@ -4,6 +4,8 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-20
+
 ### Fixed
 
 - Spreads uneven groups such as 2-2-0 on three nodes when a node returns, and no longer counts ineligible nodes running allocations as targets that can take more.
@@ -40,7 +42,8 @@ The changes an operator would notice, release by release. The format follows [Ke
 - `-version`, which prints the version the binary was built from.
 - Linux binaries for AMD64 and ARM64, with their checksums, on each release.
 
-[Unreleased]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.4...HEAD
+[Unreleased]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.5...HEAD
+[0.0.5]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.1...v0.0.2
