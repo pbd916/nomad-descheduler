@@ -121,10 +121,12 @@ func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.N
 		return nil, fmt.Sprintf("spread evenly: at most %d per node on %s", most, count(usable, "node"))
 	}
 	// Nomad already spreads a group's allocations when it places them. If it
-	// stacked the newest one, it had no better node then; stopping it again
-	// helps only if a node that could take it has changed since.
+	// stacked one of the newest allocations (multiple allocations placed in
+	// one evaluation share a CreateIndex), it had no better node then;
+	// stopping one again helps only if a node that could take it has changed
+	// since.
 	newest := newestOf(g.allocs)
-	if counts[newest.NodeID] > 1 && !changedSince(nodes, job, tg, newest.CreateIndex) {
+	if stackedAt(g.allocs, counts, newest.CreateIndex) && !changedSince(nodes, counts, most, job, tg, newest.CreateIndex) {
 		return nil, "Nomad stacked the newest allocation itself, and no node has changed since"
 	}
 	var onSrc []*api.AllocationListStub
@@ -183,11 +185,23 @@ func open(n *api.NodeListStub) bool {
 	return n.Status == api.NodeStatusReady && n.SchedulingEligibility == api.NodeSchedulingEligible && !n.Drain
 }
 
-// changedSince reports whether a node that could take tg has changed after
-// the Raft index: registered, come back, or turned eligible.
-func changedSince(nodes map[string]*api.NodeListStub, job *api.Job, tg *api.TaskGroup, index uint64) bool {
+// changedSince reports whether a node that could take an allocation from the
+// most stacked node has changed after the Raft index: registered, come back,
+// or turned eligible.
+func changedSince(nodes map[string]*api.NodeListStub, counts map[string]int, most int, job *api.Job, tg *api.TaskGroup, index uint64) bool {
 	for _, n := range nodes {
-		if n.ModifyIndex > index && fits(n, job, tg) {
+		if counts[n.ID] < most-1 && n.ModifyIndex > index && fits(n, job, tg) {
+			return true
+		}
+	}
+	return false
+}
+
+// stackedAt reports whether Nomad placed an allocation at index onto a node
+// that runs more than one allocation of the group.
+func stackedAt(allocs []*api.AllocationListStub, counts map[string]int, index uint64) bool {
+	for _, a := range allocs {
+		if a.CreateIndex == index && counts[a.NodeID] > 1 {
 			return true
 		}
 	}
@@ -224,9 +238,11 @@ func mostStacked(counts map[string]int) (string, int) {
 	return id, most
 }
 
+// newestOf returns the newest allocation, breaking ties on CreateIndex by ID
+// so that two runs on the same state choose the same allocation.
 func newestOf(allocs []*api.AllocationListStub) *api.AllocationListStub {
 	return slices.MaxFunc(allocs, func(a, b *api.AllocationListStub) int {
-		return cmp.Compare(a.CreateIndex, b.CreateIndex)
+		return cmp.Or(cmp.Compare(a.CreateIndex, b.CreateIndex), cmp.Compare(a.ID, b.ID))
 	})
 }
 
