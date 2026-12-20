@@ -20,6 +20,18 @@ job "nomad-descheduler" {
   }
 
   group "descheduler" {
+    # A failed run stops on purpose so it does not churn a troubled cluster;
+    # wait for the next periodic tick instead of retrying immediately.
+    restart {
+      attempts = 0
+      mode     = "fail"
+    }
+
+    reschedule {
+      attempts  = 0
+      unlimited = false
+    }
+
     task "descheduler" {
       driver = "exec"
 
