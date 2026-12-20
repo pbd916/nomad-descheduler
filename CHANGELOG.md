@@ -4,6 +4,14 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ## [Unreleased]
 
+### Fixed
+
+- Spreads uneven groups such as 2-2-0 on three nodes when a node returns, and no longer counts ineligible nodes running allocations as targets that can take more.
+- Guards same-evaluation placements that share a `CreateIndex` against unnecessary restarts, ignores changes on nodes that are already full, and breaks tie picks by allocation ID.
+- Clamps a zero `X-Nomad-Index` to 1 in blocking queries so waiting on a replacement cannot spin without blocking.
+- Ignores `NOMAD_NAMESPACE` on the Nomad API client and rejects an empty `-namespace` flag.
+- Disables automatic restarts and reschedules in `deploy/nomad-descheduler.nomad.hcl` so a failed run waits for the next periodic tick.
+
 ## [0.0.4] - 2026-12-16
 
 ### Changed
