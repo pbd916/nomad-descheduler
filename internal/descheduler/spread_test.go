@@ -108,6 +108,15 @@ func TestDecide(t *testing.T) {
 			nodes:  nodeMap(node("a")), reason: "at most 2 per node on 1 node"},
 		{name: "Nomad stacked the newest and nothing changed",
 			allocs: stacked, nodes: nodeMap(node("a"), node("b"), node("c")), reason: "no node has changed since"},
+		{name: "Nomad stacked in the same evaluation",
+			allocs: []*api.AllocationListStub{alloc("w3", "b", 20), alloc("w1", "a", 20), alloc("w2", "a", 20)},
+			nodes:  nodeMap(node("a"), node("b"), node("c")), reason: "no node has changed since"},
+		{name: "full nodes changed, not an empty one",
+			allocs: stacked, nodes: nodeMap(
+				func() *api.NodeListStub { n := node("a"); n.ModifyIndex = 30; return n }(),
+				func() *api.NodeListStub { n := node("b"); n.ModifyIndex = 30; return n }(),
+				node("c"),
+			), reason: "no node has changed since"},
 		{name: "the node that changed cannot run it",
 			allocs: stacked, nodes: nodeMap(node("a"), node("b"), node("c"), func() *api.NodeListStub {
 				n := node("d")
@@ -209,6 +218,15 @@ func TestMostStackedBreaksTiesByID(t *testing.T) {
 	for range 20 {
 		if id, n := mostStacked(map[string]int{"c": 2, "a": 2, "b": 1}); id != "a" || n != 2 {
 			t.Fatalf("want a with 2, got %s with %d", id, n)
+		}
+	}
+}
+
+func TestNewestOfBreaksTiesByID(t *testing.T) {
+	a, b := alloc("w1", "a", 20), alloc("w2", "a", 20)
+	for _, order := range [][]*api.AllocationListStub{{a, b}, {b, a}} {
+		if got := newestOf(order); got.ID != "w2" {
+			t.Fatalf("want w2, got %s", got.ID)
 		}
 	}
 }
