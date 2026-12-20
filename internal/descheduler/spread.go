@@ -99,20 +99,26 @@ func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.N
 	}
 
 	counts := perNode(g.allocs)
-	usable := len(counts)
-	for id, n := range nodes {
-		if counts[id] == 0 && fits(n, job, tg) {
-			usable++
-		}
-	}
-	even := (len(g.allocs) + usable - 1) / usable
 	from, most := mostStacked(counts)
-	if most <= even {
-		return nil, fmt.Sprintf("spread evenly: at most %d per node on %s", even, count(usable, "node"))
-	}
 	src := nodes[from]
 	if src == nil || !open(src) {
 		return nil, "node " + nodeName(src, from) + " is ineligible or draining, which is its operator's business"
+	}
+	// Only eligible nodes that fit the group can take a replacement, and a move
+	// improves the spread only when one of them runs at least two fewer
+	// allocations than the most stacked node.
+	least, usable := most, 0
+	for id, n := range nodes {
+		if fits(n, job, tg) {
+			usable++
+			least = min(least, counts[id])
+		}
+	}
+	if usable == 0 {
+		return nil, "no eligible node can run the group"
+	}
+	if most-least <= 1 {
+		return nil, fmt.Sprintf("spread evenly: at most %d per node on %s", most, count(usable, "node"))
 	}
 	// Nomad already spreads a group's allocations when it places them. If it
 	// stacked the newest one, it had no better node then; stopping it again
@@ -131,7 +137,7 @@ func decide(g *group, job *api.Job, dep *api.Deployment, nodes map[string]*api.N
 		group:  g.String(),
 		alloc:  newestOf(onSrc),
 		reason: fmt.Sprintf("%d of %d allocations on one node, where %s can run them", most, len(g.allocs), count(usable, "node")),
-		excess: most - even,
+		excess: most - least - 1,
 	}, ""
 }
 
