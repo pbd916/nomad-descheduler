@@ -86,9 +86,23 @@ func TestDecide(t *testing.T) {
 		reason string // part of why nothing moves
 	}{
 		{name: "node came back", allocs: stacked, nodes: nodeMap(node("a"), node("b"), back), move: "w3"},
+		{name: "node came back leaving an empty node",
+			allocs: []*api.AllocationListStub{alloc("w1", "a", 11), alloc("w2", "a", 12), alloc("w3", "b", 13), alloc("w4", "b", 20)},
+			nodes:  nodeMap(node("a"), node("b"), back), move: "w2"},
 		{name: "even with fewer nodes than allocations",
 			allocs: []*api.AllocationListStub{alloc("w1", "a", 11), alloc("w2", "a", 12), alloc("w3", "b", 13), alloc("w4", "c", 14)},
 			nodes:  nodeMap(node("a"), node("b"), node("c")), reason: "spread evenly: at most 2 per node on 3 nodes"},
+		{name: "ineligible node running an allocation does not invite a move",
+			allocs: []*api.AllocationListStub{alloc("w1", "a", 11), alloc("w2", "a", 12), alloc("w3", "a", 13), alloc("w4", "b", 20)},
+			nodes: nodeMap(node("a"), func() *api.NodeListStub {
+				n := node("b")
+				n.SchedulingEligibility = api.NodeSchedulingIneligible
+				return n
+			}()), reason: "spread evenly: at most 3 per node on 1 node"},
+		{name: "no eligible node fits the group",
+			allocs: []*api.AllocationListStub{alloc("w1", "a", 11), alloc("w2", "a", 12)},
+			job:    func(j *api.Job) { j.NodePool = new("gpu") },
+			nodes:  nodeMap(node("a")), reason: "no eligible node can run the group"},
 		{name: "every allocation on the only node",
 			allocs: []*api.AllocationListStub{alloc("w1", "a", 11), alloc("w2", "a", 12)},
 			nodes:  nodeMap(node("a")), reason: "at most 2 per node on 1 node"},
