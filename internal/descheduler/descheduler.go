@@ -173,6 +173,8 @@ func await(ctx context.Context, c Cluster, namespace, id string, done func(*api.
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		index = next
+		// WaitIndex 0 disables blocking queries: clamp to 1 so a 0 index from
+		// Nomad does not turn into a tight loop.
+		index = max(next, 1)
 	}
 }
