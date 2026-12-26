@@ -1,6 +1,6 @@
 # nomad-descheduler
 
-[![CI](https://github.com/pbd916/nomad-descheduler/actions/workflows/ci.yml/badge.svg)](https://github.com/pbd916/nomad-descheduler/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/pbd916/nomad-descheduler/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/pbd916/nomad-descheduler/actions/workflows/ci.yml)
 ![Go 1.27.5](https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go&logoColor=white&style=flat-square)
 ![Coverage 99%](https://img.shields.io/badge/coverage-99%25-brightgreen?style=flat-square)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue?style=flat-square)](LICENSE)
