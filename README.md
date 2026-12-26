@@ -3,7 +3,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/pbd916/nomad-descheduler/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/pbd916/nomad-descheduler/actions/workflows/ci.yml)
 ![Go 1.27.5](https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go&logoColor=white&style=flat-square)
 ![Coverage 99%](https://img.shields.io/badge/coverage-99%25-brightgreen?style=flat-square)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue?style=flat-square)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
 Nomad places an allocation once. When a node fails, Nomad moves its allocations to the nodes that are left. When the node comes back, or a new one joins, nothing moves them out again. A service that ran one instance per node on three nodes can keep two of its instances on one node for as long as they run, and lose both if that node fails.
 
@@ -78,4 +78,4 @@ NOMAD_BIN=/path/to/nomad task e2e   # the end-to-end test
 
 ## License
 
-[Apache License 2.0](LICENSE).
+[MIT](LICENSE).

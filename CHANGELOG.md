@@ -4,6 +4,10 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ## [Unreleased]
 
+### Changed
+
+- The code is under the MIT license. Releases up to 0.0.5 stay under Apache 2.0.
+
 ## [0.0.5] - 2026-12-20
 
 ### Fixed
