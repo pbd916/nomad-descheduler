@@ -4,6 +4,8 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-27
+
 ### Changed
 
 - A replacement that fails, or does not run in time, ends the moves of its namespace, not the whole run. The run still exits with 1.
@@ -57,7 +59,8 @@ The changes an operator would notice, release by release. The format follows [Ke
 - `-version`, which prints the version the binary was built from.
 - Linux binaries for AMD64 and ARM64, with their checksums, on each release.
 
-[Unreleased]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.6...HEAD
+[Unreleased]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.7...HEAD
+[0.0.7]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/pbd916/nomad-descheduler/compare/v0.0.3...v0.0.4
