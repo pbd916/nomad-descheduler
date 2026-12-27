@@ -25,12 +25,13 @@ A change to what it moves keeps the [rules of the code](AGENTS.md#rules-of-the-c
 
 - [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, lower case, imperative, as `git log` shows.
 - One concern per commit: code, its tests, and the documentation that follows are separate commits, in that order.
-- A pull request says what changes, why, and how it was checked. It adds its line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) when an operator would notice the change.
+- A pull request says what changes, why, and how it was checked. When an operator would notice the change, it dates its own release in [CHANGELOG.md](CHANGELOG.md): its lines go under the new version, `## [x.y.z] - YYYY-MM-DD`.
+- A push straight to `main` adds its line, if any, to the last release, without a new version. "Unreleased" stays empty.
 - Pull requests are merged with rebase, so that each commit lands as it is.
 
 ## Releasing
 
-1. Move "Unreleased" in `CHANGELOG.md` under the new version, dated, and commit.
-2. Tag that commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+1. Merge the pull request that dates the new version in `CHANGELOG.md`.
+2. Tag the last commit of `main` and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 The [release workflow](.github/workflows/release.yml) builds the Linux binaries for AMD64 and ARM64, writes their `SHA256SUMS`, and publishes the release. A binary's `-version` prints its tag.
