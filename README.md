@@ -25,9 +25,11 @@ A node could take a group when it is ready, eligible and not draining, is in the
 
 Otherwise the run plans to stop the newest allocation on the node that runs the most. It moves the most stacked groups first, up to `-max-moves` per run, and one allocation per group per run: the next run sees where Nomad put it. The namespaces take turns, so that the jobs of one cannot take every move of a run.
 
+A run can last several minutes, so it reads the nodes and the group again right before it stops an allocation, and leaves the group alone if a rule above now says so. A group whose job or deployment cannot be read is left alone too: the run goes on with the others, then exits with code 1.
+
 ## How it moves an allocation
 
-It stops the allocation, as `nomad alloc stop` does, and Nomad places a replacement. Nomad's scheduler already scores down the nodes that run allocations of the same job, so the replacement usually goes to a node that runs fewer. The run then waits for the replacement to run, up to `-timeout`, before the next move. A replacement that fails, or does not run in time, ends the run with an error and exit code 1. If Nomad puts the replacement back on the same node, the run logs a warning.
+It stops the allocation, as `nomad alloc stop` does, and Nomad places a replacement. Nomad's scheduler already scores down the nodes that run allocations of the same job, so the replacement usually goes to a node that runs fewer. The run then waits for the replacement to run, up to `-timeout`, before the next move. A replacement that fails, or does not run in time, ends the moves of its namespace: the run goes on with the other namespaces, then exits with code 1. Any other error of Nomad while it moves allocations ends the run at once. If Nomad puts the replacement back on the same node, the run logs a warning.
 
 It keeps no state between runs, marks no node ineligible, and changes no job.
 

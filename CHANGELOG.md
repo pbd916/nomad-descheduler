@@ -4,6 +4,15 @@ The changes an operator would notice, release by release. The format follows [Ke
 
 ## [Unreleased]
 
+### Changed
+
+- A replacement that fails, or does not run in time, ends the moves of its namespace, not the whole run. The run still exits with 1.
+
+### Fixed
+
+- Reads the nodes and the group again right before each stop: a run that waited minutes for a replacement could stop an allocation that its rules had come to leave alone, such as one of a job opted out in the meantime.
+- A job or a deployment that cannot be read no longer ends the run for every other job. The run still exits with 1.
+
 ## [0.0.6] - 2026-12-26
 
 ### Changed
