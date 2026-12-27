@@ -2,6 +2,7 @@ package descheduler
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -23,7 +24,9 @@ type fake struct {
 	ends    string
 	stopped []string
 	reads   map[string]int
-	fail    map[call]error // what a method returns instead
+	fail    map[call]error   // what a method returns instead
+	failJob map[string]error // what Job returns instead, by namespace/job
+	onStop  func(id string)
 }
 
 // call names a method of fake, which fail makes return an error.
@@ -45,7 +48,7 @@ func (f *fake) Allocations(context.Context, string) ([]*api.AllocationListStub, 
 }
 
 func (f *fake) Job(_ context.Context, ns, id string) (*api.Job, error) {
-	return f.jobs[ns+"/"+id], f.fail[callJob]
+	return f.jobs[ns+"/"+id], cmp.Or(f.failJob[ns+"/"+id], f.fail[callJob])
 }
 
 func (f *fake) LatestDeployment(context.Context, string, string) (*api.Deployment, error) {
@@ -57,6 +60,9 @@ func (f *fake) Stop(_ context.Context, _, id string) error {
 		return err
 	}
 	f.stopped = append(f.stopped, id)
+	if f.onStop != nil {
+		f.onStop(id)
+	}
 	return nil
 }
 
@@ -133,12 +139,19 @@ func TestRunMovesTheMostStackedGroupFirst(t *testing.T) {
 	}
 }
 
-func TestRunLetsNamespacesTakeTurns(t *testing.T) {
+// twoNamespaces is stackedCluster with a group web in the namespace prod too,
+// with two allocations on node a.
+func twoNamespaces() *fake {
 	f := stackedCluster()
 	p1, p2 := alloc("p1", "a", 17), alloc("p2", "a", 18)
 	p1.Namespace, p2.Namespace = "prod", "prod"
 	f.allocs = append(f.allocs, p1, p2)
 	f.jobs["prod/web"] = job(2)
+	return f
+}
+
+func TestRunLetsNamespacesTakeTurns(t *testing.T) {
+	f := twoNamespaces()
 	// default has web, with two allocations too many, and api, with one; prod
 	// has web, with one. prod's turn comes before api's.
 	if _, _, err := run(t, f, Config{MaxMoves: 2}); err != nil {
@@ -187,6 +200,86 @@ func TestRunStopsAtAFailedReplacement(t *testing.T) {
 	}
 }
 
+func TestRunGoesOnWithTheOtherNamespacesAfterAFailedReplacement(t *testing.T) {
+	f := twoNamespaces()
+	f.ends = api.AllocClientStatusFailed
+	r, logs, err := run(t, f, Config{MaxMoves: 5})
+	if err == nil || !strings.Contains(err.Error(), "default/web/web") || !strings.Contains(err.Error(), "prod/web/web") {
+		t.Fatalf("want both failures reported, got %v", err)
+	}
+	// w3 of default fails, so api of default waits; prod still has its turn.
+	if len(f.stopped) != 2 || f.stopped[0] != "w3" || f.stopped[1] != "p2" || r.Moved != 0 {
+		t.Fatalf("want w3, then p2, stopped; got %+v and %v", r, f.stopped)
+	}
+	if !strings.Contains(logs, `msg="leaving move to a later run" group=default/api/api`) {
+		t.Fatalf("want the rest of default left to a later run:\n%s", logs)
+	}
+}
+
+func TestRunGoesOnWithoutAGroupItCannotRead(t *testing.T) {
+	f := stackedCluster()
+	f.failJob = map[string]error{"default/api": errors.New("boom")}
+	r, _, err := run(t, f, Config{MaxMoves: 5})
+	if err == nil || err.Error() != "read job of default/api/api: boom" {
+		t.Fatalf("want the read error reported, got %v", err)
+	}
+	if want := (Report{Stacked: 2, Planned: 1, Moved: 1}); r != want {
+		t.Fatalf("want %+v, got %+v", want, r)
+	}
+}
+
+func TestRunAppliesTheRulesAgainBeforeEachStop(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(*fake) // what happens to api while web moves
+		reason string
+	}{
+		"opted out": {func(f *fake) { f.jobs["default/api"].Meta = map[string]string{MetaSkip: "true"} }, "meta " + MetaSkip + " is true"},
+		"spread":    {func(f *fake) { f.allocs = f.allocs[:4] }, "it was spread since the run started"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := stackedCluster()
+			f.onStop = func(string) { tt.change(f) }
+			r, logs, err := run(t, f, Config{MaxMoves: 5})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (Report{Stacked: 2, Planned: 2, Moved: 1}); r != want || len(f.stopped) != 1 {
+				t.Fatalf("want %+v and api left alone, got %+v and %v stopped", want, r, f.stopped)
+			}
+			if !strings.Contains(logs, tt.reason) {
+				t.Fatalf("want %q in the logs:\n%s", tt.reason, logs)
+			}
+		})
+	}
+}
+
+func TestRunEndsWhenNomadFailsBeforeAStop(t *testing.T) {
+	for _, c := range []call{callNodes, callJob} {
+		t.Run(string(c), func(t *testing.T) {
+			f := stackedCluster()
+			f.onStop = func(string) { f.fail = map[call]error{c: errors.New("boom")} }
+			r, _, err := run(t, f, Config{MaxMoves: 5})
+			if err == nil || !strings.Contains(err.Error(), "boom") {
+				t.Fatalf("want the error reported, got %v", err)
+			}
+			if len(f.stopped) != 1 || r.Moved != 1 {
+				t.Fatalf("want one move, got %+v and %v stopped", r, f.stopped)
+			}
+		})
+	}
+}
+
+func TestRunEndsWhenItIsInterrupted(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f := stackedCluster()
+	f.fail = map[call]error{callJob: ctx.Err()}
+	r, err := Run(ctx, f, Config{MaxMoves: 5}, slog.New(slog.DiscardHandler))
+	if !errors.Is(err, context.Canceled) || r.Stacked != 1 {
+		t.Fatalf("want the run over at the first group, got %+v, %v", r, err)
+	}
+}
+
 func TestRunLogsWhyItLeavesAGroup(t *testing.T) {
 	f := stackedCluster()
 	f.jobs["default/api"].Meta = map[string]string{MetaSkip: "true"}
@@ -203,8 +296,8 @@ func TestRunStopsAtAnErrorOfNomad(t *testing.T) {
 	for c, want := range map[call]string{
 		callNodes:            "list nodes: boom",
 		callAllocations:      "list allocations: boom",
-		callJob:              "read job of default/api/api: boom",
-		callLatestDeployment: "read deployment of default/api/api: boom",
+		callJob:              "read job of default/api/api: boom\nread job of default/web/web: boom",
+		callLatestDeployment: "read deployment of default/api/api: boom\nread deployment of default/web/web: boom",
 		callStop:             "move allocation w3 of default/web/web: stop: boom",
 		callAllocation:       "move allocation w3 of default/web/web: wait for Nomad to place a replacement: boom",
 	} {
