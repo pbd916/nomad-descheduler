@@ -23,6 +23,11 @@ type move struct {
 	excess int // allocations on its node beyond an even spread
 }
 
+// attrs describes the move in a log line.
+func (m *move) attrs() []any {
+	return []any{"group", m.group, "alloc", short(m.alloc.ID), "node", m.alloc.NodeName, "reason", m.reason}
+}
+
 // group is the live allocations of one task group of one job.
 type group struct {
 	namespace, job, name string
