@@ -2,6 +2,11 @@
 
 `nomad-descheduler` spreads the allocations of a Nomad service group that share a node when other nodes could run them. Read "How it decides" in the [README](README.md) before changing what it moves.
 
+## When implementing
+
+- **Security is non-negotiable.** Treat every input, boundary, token, TLS setting, Nomad API response, namespace isolation rule, dependency, flag and workflow permission as hostile: fail closed, enforce least privilege, avoid implicit trust, and cover security invariants with tests before finishing. Never relax a check, a permission or a workflow boundary to make a change pass.
+- **Keep a running list of taste and design decisions.** Non-negotiable on every implementation task: while implementing, keep a running list of the taste and design decisions you run into that were not in the user's prompt, and output them at the end alongside the other options you considered for each one.
+
 ## Commits
 
 - **Conventional Commits:** `type(scope): subject`, lower case, imperative. Types: `feat`, `fix`, `docs`, `ci`, `build`, `refactor`, `test`, `chore`. A body when the reason is not obvious from the diff.
